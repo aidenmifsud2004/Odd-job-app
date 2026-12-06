@@ -1,0 +1,35 @@
+import { Pressable, StyleSheet } from 'react-native';
+import { colors, radius, spacing } from '../../theme/tokens';
+import { Icon, type IconName } from './Icon';
+import { Text } from './Text';
+
+export function Chip({ label, selected, onPress, icon, testID }: { label: string; selected?: boolean; onPress?: () => void; icon?: IconName; testID?: string }) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!selected }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.chip, selected && styles.selected, pressed && !selected && { backgroundColor: colors.backgroundDeep }]}
+    >
+      {icon ? <Icon name={icon} size={15} color={selected ? colors.white : colors.primaryDark} /> : null}
+      <Text style={[styles.text, selected && { color: colors.white }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  selected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  text: { fontSize: 14, fontWeight: '500', color: colors.text },
+});
