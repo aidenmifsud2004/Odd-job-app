@@ -72,7 +72,7 @@ export function Notice({ icon = 'information-circle-outline', children, tone = '
 
 export function Wordmark({ size = 24 }: { size?: number }) {
   return (
-    <Text style={{ fontSize: size, fontWeight: '800', letterSpacing: -0.8, color: colors.text }} accessibilityRole="header" accessibilityLabel="Odd Job">
+    <Text style={{ fontSize: size, lineHeight: Math.round(size * 1.2), fontWeight: '800', letterSpacing: -0.8, color: colors.text }} accessibilityRole="header" accessibilityLabel="Odd Job">
       odd job<Text style={{ color: colors.primary, fontSize: size, fontWeight: '800' }}>.</Text>
     </Text>
   );

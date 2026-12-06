@@ -67,7 +67,7 @@ export default function BetaTools() {
             </Card>
           ))
         ) : (
-          <Button title="Post a job first" variant="ghost" onPress={() => router.push('/post')} />
+          <Button title="Post a job first" variant="ghost" onPress={() => router.push('/post-job')} />
         )}
       </Section>
 

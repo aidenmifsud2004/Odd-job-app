@@ -22,14 +22,14 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
     <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
       {state.routes.map((route, index) => {
         const focused = state.index === index;
-        if (route.name === 'post') {
+        if (route.name === 'new') {
           return (
             <View key={route.key} style={styles.item}>
               <Pressable
                 testID="tab-post"
                 accessibilityRole="button"
                 accessibilityLabel="Post a job"
-                onPress={() => router.push('/post')}
+                onPress={() => router.push('/post-job')}
                 style={({ pressed }) => [styles.fab, pressed && { backgroundColor: colors.primaryPressed, transform: [{ scale: 0.96 }] }]}
               >
                 <Icon name="add" size={30} color={colors.white} />

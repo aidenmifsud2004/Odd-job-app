@@ -32,7 +32,7 @@ function AuthGate() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: 'slide_from_right' }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
-      <Stack.Screen name="post" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="post-job" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="checkout/[id]" options={{ animation: 'slide_from_bottom' }} />
     </Stack>
   );

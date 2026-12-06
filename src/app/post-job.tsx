@@ -91,7 +91,16 @@ export default function PostJob() {
     }
   }, []);
 
+  const ERROR_KEYS: Record<string, string> = { categoryId: 'category', scheduleType: 'schedule', scheduledAt: 'schedule', durationMinutes: 'duration', priceCents: 'price' };
   const update = (patch: Partial<JobDraftInput>) => {
+    // Clear the message for any field the person has just changed.
+    setErrors((prev) => {
+      const keys = Object.keys(patch).map((k) => ERROR_KEYS[k] ?? k);
+      if (!keys.some((k) => prev[k])) return prev;
+      const n = { ...prev };
+      keys.forEach((k) => delete n[k]);
+      return n;
+    });
     setD((prev) => {
       const next = { ...prev, ...patch };
       dirty.current = true;
@@ -241,7 +250,7 @@ export default function PostJob() {
       {step === 1 && drafts.length > 0 && !hasDraftId ? (
         <Notice style={{ marginTop: spacing.lg }} icon="document-outline">
           <Text variant="caption" color={colors.text}>{`You have ${drafts.length} unfinished draft${drafts.length > 1 ? 's' : ''}.`}</Text>
-          <Pressable onPress={() => router.replace(`/post?draft=${drafts[0].id}`)}>
+          <Pressable onPress={() => router.replace(`/post-job?draft=${drafts[0].id}`)}>
             <Text variant="bodyStrong" color={colors.primaryDark}>{`Continue “${drafts[0].title}”`}</Text>
           </Pressable>
         </Notice>

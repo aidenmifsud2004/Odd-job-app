@@ -67,7 +67,7 @@ function Hiring() {
                   }
                 }}
               />
-              <Button title="Continue" size="sm" variant="secondary" onPress={() => router.push(`/post?draft=${d.id}`)} />
+              <Button title="Continue" size="sm" variant="secondary" onPress={() => router.push(`/post-job?draft=${d.id}`)} />
             </Card>
           ))}
         </View>
@@ -87,7 +87,7 @@ function Hiring() {
         </View>
       ))}
       {!groups.length && !data!.drafts.length ? (
-        <EmptyState icon="add-circle-outline" title="You haven’t posted a job yet" body="Need a hand with something? Post a job — it’s free — and choose who helps." action={<Button title="Post a job" icon="add" onPress={() => router.push('/post')} />} />
+        <EmptyState icon="add-circle-outline" title="You haven’t posted a job yet" body="Need a hand with something? Post a job — it’s free — and choose who helps." action={<Button title="Post a job" icon="add" onPress={() => router.push('/post-job')} />} />
       ) : null}
     </ScrollView>
   );
