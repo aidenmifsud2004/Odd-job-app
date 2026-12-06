@@ -32,8 +32,7 @@ export default function ReviewScreen() {
     setBusy(true);
     try {
       await backend.submitReview(b.id, rating, body.trim() || null);
-      fb.toast('Review submitted');
-      router.back();
+      router.replace({ pathname: '/done', params: { kind: 'reviewed', id: b.id, tab: b.viewerRole === 'customer' ? 'hiring' : 'working' } });
     } catch (e) {
       fb.toast(friendlyError(e), { tone: 'error' });
     } finally {

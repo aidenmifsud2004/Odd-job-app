@@ -53,8 +53,8 @@ export default function BetaTools() {
       </Notice>
 
       <Section title="Demo jobs">
-        <Text variant="caption">Every new account gets three generated demo jobs from fictional customers. Apply to one to try the worker side: the demo customer will respond, book you, pay, message and confirm completion.</Text>
-        <Button title="Generate three new demo jobs" icon="sparkles-outline" variant="secondary" loading={busy === 'jobs'} onPress={() => run('jobs', () => backend.demoSeedJobs(buildDemoJobSeeds()), 'Three demo jobs added to Explore')} testID="gen-demo-jobs" />
+        <Text variant="caption">Every new account gets three generated demo jobs from fictional customers. You can also tap the refresh button next to “Explore” for three more. Apply to one to try the worker side: the demo customer will respond, book you, pay, message and confirm completion.</Text>
+        <Button title="Generate three new demo jobs" icon="sparkles-outline" variant="secondary" loading={busy === 'jobs'} onPress={() => run('jobs', async () => { const shown = (await backend.listMarketplace()).filter((j) => j.isDemo).map((j) => j.title); return backend.demoSeedJobs(buildDemoJobSeeds(new Date(), Math.random, shown)); }, 'Three demo jobs added to Explore')} testID="gen-demo-jobs" />
       </Section>
 
       <Section title="Simulated applicants">

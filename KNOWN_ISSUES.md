@@ -1,6 +1,6 @@
 # Odd Job — Known issues and unverified areas
 
-Last updated: 6 December 2026 (web app update). This list is honest about what has and hasn't been checked.
+Last updated: 6 December 2026 (job pictures, Explore refresh and confirmation screen). This list is honest about what has and hasn't been checked.
 
 ## What was actually tested
 
@@ -8,11 +8,13 @@ Last updated: 6 December 2026 (web app update). This list is honest about what h
 |---|---|
 | TypeScript (`npm run typecheck`) | Passes |
 | Lint (`npm run lint`) | Passes |
-| Marketplace rules on the local engine (`npm run test:engine`) | 108 / 108 checks pass |
-| Supabase SQL on a local Postgres 16 with a minimal Supabase stand-in (`npm run test:db`) | 94 / 94 checks pass — migrations, seed, RLS, privileges, storage upload/read rules, full lifecycle, double-booking race, disputes, demo scoping, reset |
+| Marketplace rules on the local engine (`npm run test:engine`) | 116 / 116 checks pass |
+| Supabase SQL on a local Postgres 16 with a minimal Supabase stand-in (`npm run test:db`) | 102 / 102 checks pass — migrations (including the new 004 migration), job pictures, demo refresh limits, seed, RLS, privileges, storage upload/read rules, full lifecycle, double-booking race, disputes, demo scoping, reset |
 | Web build (`expo export --platform web`) | Builds |
 | Browser journeys at phone size (390 × 844, Chromium, **local demo mode**) | Passed: register → post job (5 steps, validation, drafts) → 3 demo applicants → applicant → failed payment → successful payment → address revealed → chat with demo reply → job complete → double-blind review → My jobs / notifications / inbox. Worker: explore search/sort/filters/location sheet → job details (address hidden) → apply with alternative offer → demo customer books → request completion with 48 h countdown → demo customer confirms → payment released. Dispute → founder resolves with refund → booking shows refund. Beta tools, reset, profile, settings, admin screens render. |
 | Web app under the GitHub Pages address (`/Odd-job-app/` sub-path, deep links via 404 fallback), local demo mode | Customer and worker journeys re-run and pass; manifest and home-screen icons served |
+
+| Job pictures, Explore refresh, confirmation screen (browser, Pages sub-path, local demo mode) | Passed: demo jobs show pictures on cards and a large picture on job details; refresh adds three new demo jobs; after posting, booking and reviewing the confirmation screen appears with **Back to Explore** and **View My Jobs**, and the browser Back button no longer returns to the finished form/checkout/review. Earlier customer, worker and dispute journeys re-run and pass. |
 
 ## Not yet verified
 
@@ -22,6 +24,8 @@ Last updated: 6 December 2026 (web app update). This list is honest about what h
 - **A real Supabase project.** The SQL was tested on plain Postgres with a stand-in for Supabase Auth. Not yet exercised against a live project: sign-up via Supabase Auth, the `SupabaseBackend` adapter end-to-end, Supabase's real Storage service (the bucket and upload/read rules were checked against a local stand-in only), Realtime delivery, and pg_cron scheduling.
 - **Two real testers interacting** through the shared backend (requires the Supabase project above).
 - **File uploads** in the shared beta (photos, chat attachments, deliverables, dispute evidence) — the upload code is written but not run against Supabase Storage.
+- **Job pictures and the refresh button on a live Supabase project** — tested on the local Postgres stand-in only. If your database was set up before this update, run migration `20261206000004` (see DEPLOY_FROM_IPHONE.md, Step 5).
+- **Swipe-back / Android back button on the confirmation screen** — swipe-back is switched off and the Android back button goes to Explore, but this was only checked in a desktop browser.
 - **Cancellation after booking** was tested in the rule suites (engine + SQL) but not clicked through in the browser.
 - **Screen readers** (VoiceOver/TalkBack): accessibility labels and roles are set on interactive elements, but no screen-reader session was carried out.
 
@@ -37,6 +41,8 @@ Last updated: 6 December 2026 (web app update). This list is honest about what h
 - **Fee changes** apply only to checkouts started after the change.
 - **Rate limits** are simple per-function counters, not a full abuse-prevention system.
 - In the web build, React Native prints a harmless console warning that animations fall back to JavaScript (`useNativeDriver`).
+- **Job pictures are illustrations**, not photographs: original drawings bundled with the app (24 of them, two per category), so there are no licensing or privacy issues. Jobs posted without photos show their category's illustration. They can be swapped for real photos later in `assets/stock/`.
+- **Refreshing demo jobs** keeps at most 12 open demo jobs per tester; older demo jobs nobody applied to are quietly removed to make room.
 - **Local demo mode** keeps everything on one device; several local accounts on the same device are possible, but they can't reach other devices.
 
 ## Next steps suggested

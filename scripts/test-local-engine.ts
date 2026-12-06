@@ -318,6 +318,27 @@ async function main() {
   await sim(A);
   ok(e.listMarketplace(A).filter((j) => j.isDemo).length === 3, 'fresh demo jobs generated after reset');
 
+  // ── Explore refresh: three new demo jobs with photos, existing applications untouched
+  const shown = e.listMarketplace(A).filter((j) => j.isDemo);
+  ok(shown.every((j) => /^demo:\/\/stock\//.test(j.coverPhotoUrl ?? '')), 'demo jobs come with a bundled photo');
+  ok(e.getJob(A, shown[0].id).photos.length === 1, 'job details include the demo photo');
+  const appliedDemo = shown[0];
+  const myDemoApp = e.applyToJob(A, { jobId: appliedDemo.id, amountCents: null, message: null, termsVersion: 1 });
+  const fresh = buildDemoJobSeeds(new Date(now), Math.random, shown.map((j) => j.title));
+  ok(fresh.every((f) => !shown.some((j) => j.title === f.title)), 'refresh avoids titles already shown');
+  for (let i = 0; i < 4; i++) {
+    const titles = e.listMarketplace(A).filter((j) => j.isDemo).map((j) => j.title);
+    e.demoSeedJobs(A, buildDemoJobSeeds(new Date(now), Math.random, titles));
+    advance(1);
+  }
+  const afterRefresh = e.listMarketplace(A).filter((j) => j.isDemo);
+  ok(afterRefresh.length === 12, 'refreshing keeps at most 12 open demo jobs (oldest untouched ones retired)');
+  ok(afterRefresh.some((j) => j.id === appliedDemo.id), 'a demo job I applied to is never retired by a refresh');
+  ok(e.getApplication(A, myDemoApp).status === 'pending', 'my application survives the refresh');
+  throws(() => e.demoSeedJobs(A, [{ ...buildDemoJobSeeds(new Date(now))[0], photos: ['https://example.com/x.jpg'] }]), 'demo jobs cannot use arbitrary photo URLs', /bundled demo photos/);
+  const prices = new Set(Array.from({ length: 30 }, () => buildDemoJobSeeds(new Date(now)).map((j) => j.priceCents).join()).values());
+  ok(prices.size > 5, 'demo pay varies between refreshes');
+
   // ── Admin
   const ov = e.adminOverview(A);
   ok(ov.simulatedFeesCollectedCents > 0 && ov.testers.length === 3, 'admin overview shows testers and simulated fees');

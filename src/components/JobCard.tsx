@@ -1,24 +1,24 @@
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { categoryIcon, categoryName } from '../domain/categories';
+import { categoryName } from '../domain/categories';
 import { duration, euro } from '../domain/format';
+import { jobCoverUri } from '../domain/jobImages';
 import type { Category, JobSummary } from '../domain/types';
 import { colors, radius, spacing } from '../theme/tokens';
 import { Icon } from './ui/Icon';
 import { PressableCard } from './ui/Card';
+import { SmartImage } from './ui/SmartImage';
 import { Text } from './ui/Text';
 
 /**
- * Compact marketplace card: title, category, payment, fixed/negotiable, duration.
+ * Compact marketplace card: small rounded photo, title, category, payment, fixed/negotiable, duration.
  * Plus a discreet ASAP marker on urgent jobs (and a "Demo" marker on demo listings).
  */
 export const JobCard = memo(function JobCard({ job, categories, onPress, footer }: { job: JobSummary; categories: Category[]; onPress: () => void; footer?: React.ReactNode }) {
   return (
     <PressableCard onPress={onPress} style={styles.card} accessibilityLabel={`${job.title}, ${euro(job.priceCents)} ${job.pricing}, ${duration(job.durationMinutes)}`} testID={`job-card-${job.title}`}>
       <View style={styles.row}>
-        <View style={styles.icon}>
-          <Icon name={categoryIcon(categories, job.categoryId)} size={20} color={colors.primary} />
-        </View>
+        <SmartImage uri={jobCoverUri(job)} style={styles.thumb} />
         <View style={styles.main}>
           <Text variant="bodyStrong" numberOfLines={1}>
             {job.title}
@@ -50,7 +50,7 @@ export const JobCard = memo(function JobCard({ job, categories, onPress, footer 
 const styles = StyleSheet.create({
   card: { paddingVertical: spacing.md, paddingHorizontal: spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  icon: { width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  thumb: { width: 56, height: 56, borderRadius: radius.md },
   main: { flex: 1, gap: 1 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   asap: { marginLeft: 6, backgroundColor: colors.warningSoft, borderRadius: radius.pill, paddingHorizontal: 6, paddingVertical: 1 },

@@ -50,6 +50,11 @@ export default function Checkout() {
     setPaying(true);
     try {
       const r = await backend.confirmPayment(payment.id, simulateFailure ? 'fail' : 'succeed');
+      if (r.status === 'succeeded') {
+        // Replace checkout with the confirmation so Back can't return to a paid checkout.
+        router.replace({ pathname: '/done', params: { kind: 'booked', id: r.bookingId ?? '', name: app.worker.name, title: app.job.title } });
+        return;
+      }
       setResult(r);
     } catch (e) {
       setResult({ status: 'failed', bookingId: null });
@@ -66,24 +71,6 @@ export default function Checkout() {
     setSimulateFailure(false);
     await start();
   };
-
-  if (result?.status === 'succeeded' && app) {
-    return (
-      <Screen header={<Header back={false} />} scroll={false}>
-        <View style={styles.done}>
-          <View style={styles.doneIcon}><Icon name="checkmark" size={40} color={colors.white} /></View>
-          <Text variant="title" align="center">Booking confirmed</Text>
-          <Text variant="body" align="center" color={colors.textSecondary} style={{ maxWidth: 330 }}>
-            {`${app.worker.name} is booked for “${app.job.title}”. Their payment is secured and will be released when you confirm the job is complete.`}
-          </Text>
-          <View style={{ gap: spacing.sm, alignSelf: 'stretch', marginTop: spacing.xl }}>
-            <Button title="View booking" size="lg" full onPress={() => router.replace(`/booking/${result.bookingId}`)} testID="view-booking" />
-            <Button title="Back to My jobs" variant="ghost" full onPress={() => router.replace('/my-jobs')} />
-          </View>
-        </View>
-      </Screen>
-    );
-  }
 
   if (error && !payment) return <Screen header={<Header title="Checkout" />}><ErrorState message={error} onRetry={start} /></Screen>;
   if (!payment || !app) return <Screen header={<Header title="Checkout" />}><Loading label="Preparing checkout…" /></Screen>;
@@ -147,8 +134,6 @@ export default function Checkout() {
 }
 
 const styles = StyleSheet.create({
-  done: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
-  doneIcon: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.success, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md },
   cardIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   toggle: { flexDirection: 'row', gap: spacing.md, alignItems: 'center', marginTop: spacing.lg, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderStrong },
 });
