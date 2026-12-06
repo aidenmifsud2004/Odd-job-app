@@ -114,6 +114,14 @@ Server timestamps only (`completion_requested_at`, `auto_release_at`, `review_de
 
 Demo content (`src/services/demo/content.ts`) is the single source for both modes: `npm run gen:seed` regenerates `supabase/seed.sql` and `supabase/setup.sql`.
 
+## Web app hosting
+
+- `npm run build:web` = `expo export --platform web` + `scripts/finalize-web.mjs` (fills the base path into `index.html` and `manifest.webmanifest`, copies `index.html` to `404.html` for deep links, adds `.nojekyll`).
+- `public/index.html` is the page template: iPhone home-screen meta tags, `viewport-fit=cover` (safe areas) and `maximum-scale=1` (no zoom when typing). `public/` also holds the manifest and icons.
+- `app.config.js` sets `experiments.baseUrl` from `EXPO_BASE_URL`, because GitHub Pages serves the site from `/Odd-job-app/`.
+- `.github/workflows/deploy-web.yml` runs on pushes to `main` (or manually). It installs, typechecks, runs the rule tests, refuses secret Supabase keys, builds and deploys to GitHub Pages. The Supabase URL and publishable key come from repository secrets; without them the build runs in demo mode.
+- See [DEPLOY_FROM_IPHONE.md](DEPLOY_FROM_IPHONE.md).
+
 ## Replacing simulated payments with Stripe Connect (later)
 
 1. Keep `start_checkout` but create a Stripe PaymentIntent (with the fee as `application_fee_amount`) in an Edge Function using the secret key stored as a Supabase secret.
@@ -128,6 +136,6 @@ Demo content (`src/services/demo/content.ts`) is the single source for both mode
 | `npm run typecheck` | TypeScript, strict mode |
 | `npm run lint` | ESLint (Expo + React Compiler rules) |
 | `npm run test:engine` | 108 checks of the full lifecycle on the local engine |
-| `npm run test:db` | Applies all migrations + seed to a throwaway Postgres 16 with a minimal Supabase stand-in, then 89 checks of the SQL rules, RLS and privileges |
+| `npm run test:db` | Applies all migrations + seed to a throwaway Postgres 16 with a minimal Supabase stand-in, then 94 checks of the SQL rules, RLS, privileges and storage policies |
 
 Browser journeys (web build at phone size, Playwright) were run during development: customer, worker, dispute/admin. See KNOWN_ISSUES.md for what has not been verified.

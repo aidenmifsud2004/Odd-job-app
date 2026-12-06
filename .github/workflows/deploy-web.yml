@@ -1,0 +1,82 @@
+# Builds the Odd Job web app and publishes it to GitHub Pages (free for public repositories).
+# Runs automatically when main changes, or manually: Actions → "Deploy web app" → Run workflow.
+#
+# Optional repository secrets (Settings → Secrets and variables → Actions):
+#   EXPO_PUBLIC_SUPABASE_URL       Supabase → Project Settings → Data API → Project URL
+#   EXPO_PUBLIC_SUPABASE_ANON_KEY  Supabase → Project Settings → API Keys → Publishable key (or legacy anon public key)
+# Without them the site runs in demo mode (each person's data stays on their own phone).
+# Never add the secret / service_role key — the app must not have it.
+name: Deploy web app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL || vars.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY || vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+      EXPO_BASE_URL: /${{ github.event.repository.name }}
+      EXPO_NO_TELEMETRY: 1
+      CI: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Check the code
+        run: |
+          npm run typecheck
+          npm run test:engine
+
+      - name: Check the Supabase settings
+        run: |
+          if [ -z "$EXPO_PUBLIC_SUPABASE_URL" ] || [ -z "$EXPO_PUBLIC_SUPABASE_ANON_KEY" ]; then
+            echo "::warning::Supabase secrets are not set, so this build runs in DEMO MODE (data stays on each phone). Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to switch to the shared beta."
+          else
+            case "$EXPO_PUBLIC_SUPABASE_URL" in
+              https://*.supabase.co) echo "Shared beta: connecting to Supabase." ;;
+              *) echo "::error::EXPO_PUBLIC_SUPABASE_URL should look like https://abcd1234.supabase.co (no slash at the end)."; exit 1 ;;
+            esac
+            # Refuse secret keys: only the publishable / anon public key may be built into the app.
+            KEY="$EXPO_PUBLIC_SUPABASE_ANON_KEY"
+            PAYLOAD=$(echo "$KEY" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null || true)
+            case "$KEY$PAYLOAD" in
+              sb_secret_*|*service_role*) echo "::error::That is a SECRET key. Use the Publishable key (or the legacy anon public key) instead, and keep the secret key private."; exit 1 ;;
+            esac
+          fi
+
+      - name: Build the web app
+        run: npm run build:web
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

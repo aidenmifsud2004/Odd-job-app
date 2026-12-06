@@ -12,9 +12,11 @@ Thank you for helping test **Odd Job**, a Malta app for small everyday jobs. One
 
 ## Getting in
 
-1. Install **Expo Go** from the App Store or Google Play.
-2. Scan the QR code the founder sends you (iPhone: Camera app; Android: Expo Go → Scan QR code).
-3. Tap **Create an account**.
+1. Open the link the founder sends you in **Safari** (iPhone) or **Chrome** (Android).
+2. Tap **Share → Add to Home Screen → Add** (Android: menu **⋮ → Add to Home screen / Install app**).
+3. Open **Odd Job** from your home screen and tap **Create an account**.
+
+(If the founder sends a QR code instead, install **Expo Go** and scan it.)
 
 ## Things to try
 

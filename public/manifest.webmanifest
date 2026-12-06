@@ -1,0 +1,17 @@
+{
+  "name": "Odd Job",
+  "short_name": "Odd Job",
+  "description": "A little help. A little extra. Private beta — all payments are simulated.",
+  "lang": "en-GB",
+  "start_url": "%BASE_URL%/",
+  "scope": "%BASE_URL%/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#EAE4F6",
+  "theme_color": "#EAE4F6",
+  "icons": [
+    { "src": "%BASE_URL%/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "%BASE_URL%/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "%BASE_URL%/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

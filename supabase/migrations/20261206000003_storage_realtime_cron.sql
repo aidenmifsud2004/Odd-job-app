@@ -20,29 +20,41 @@ grant execute on function public.can_read_private_file(text) to authenticated;
 -- public-media: profile photos, portfolio and job photos (visible to all testers).
 -- private-media: chat attachments, deliverables and dispute evidence (signed links only).
 -- Files are stored under "<user id>/..." and users can only upload into their own folder.
+-- Each statement is attempted separately so one unavailable feature never stops the setup.
 do $$
+declare
+  stmts text[] := array[
+    $p$ insert into storage.buckets (id, name, public, file_size_limit)
+        values ('public-media', 'public-media', true, 10485760), ('private-media', 'private-media', false, 10485760)
+        on conflict (id) do nothing $p$,
+    $p$ drop policy if exists "upload own public media" on storage.objects $p$,
+    $p$ create policy "upload own public media" on storage.objects for insert to authenticated
+        with check (bucket_id = 'public-media' and (storage.foldername(name))[1] = auth.uid()::text) $p$,
+    $p$ drop policy if exists "upload own private media" on storage.objects $p$,
+    $p$ create policy "upload own private media" on storage.objects for insert to authenticated
+        with check (bucket_id = 'private-media' and (storage.foldername(name))[1] = auth.uid()::text) $p$,
+    $p$ drop policy if exists "read own private media" on storage.objects $p$,
+    $p$ create policy "read own private media" on storage.objects for select to authenticated
+        using (bucket_id = 'private-media' and (storage.foldername(name))[1] = auth.uid()::text) $p$,
+    -- Booking participants may read each other's attachments in their shared conversation or dispute.
+    $p$ drop policy if exists "read shared private media" on storage.objects $p$,
+    $p$ create policy "read shared private media" on storage.objects for select to authenticated
+        using (bucket_id = 'private-media' and public.can_read_private_file(name)) $p$
+  ];
+  s text;
 begin
   if not exists (select 1 from pg_namespace where nspname = 'storage') then
     raise notice 'storage schema not found — skipping buckets';
     return;
   end if;
-  insert into storage.buckets (id, name, public, file_size_limit)
-  values ('public-media', 'public-media', true, 10485760), ('private-media', 'private-media', false, 10485760)
-  on conflict (id) do nothing;
-
-  execute $p$ create policy "upload own public media" on storage.objects for insert to authenticated
-    with check (bucket_id = 'public-media' and (storage.foldername(name))[1] = auth.uid()::text) $p$;
-  execute $p$ create policy "upload own private media" on storage.objects for insert to authenticated
-    with check (bucket_id = 'private-media' and (storage.foldername(name))[1] = auth.uid()::text) $p$;
-  execute $p$ create policy "read own private media" on storage.objects for select to authenticated
-    using (bucket_id = 'private-media' and (storage.foldername(name))[1] = auth.uid()::text) $p$;
-  -- Booking participants may read each other's attachments in their shared conversation or dispute.
-  execute $p$ create policy "read shared private media" on storage.objects for select to authenticated
-    using (bucket_id = 'private-media' and public.can_read_private_file(name)) $p$;
-exception when undefined_function or undefined_table then
-  raise notice 'storage not fully available — skipping policies';
+  foreach s in array stmts loop
+    begin
+      execute s;
+    exception when others then
+      raise warning 'Storage setup step skipped (%): %', sqlerrm, left(s, 80);
+    end;
+  end loop;
 end $$;
-
 
 -- ───────────── Realtime ─────────────
 -- The app listens for new notifications and messages (RLS limits each user to their own).

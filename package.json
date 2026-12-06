@@ -40,7 +40,8 @@
     "lint": "expo lint",
     "test:engine": "tsx scripts/test-local-engine.ts",
     "test:db": "bash scripts/test-db.sh",
-    "gen:seed": "tsx scripts/gen-seed.ts"
+    "gen:seed": "tsx scripts/gen-seed.ts",
+    "build:web": "expo export --platform web && node scripts/finalize-web.mjs"
   },
   "private": true
 }
