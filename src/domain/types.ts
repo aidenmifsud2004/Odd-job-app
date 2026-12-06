@@ -182,6 +182,8 @@ export interface JobSummary {
   isDemo: boolean;
   customerId: ID;
   publishedAt: ISODate | null;
+  /** First job photo, if any (an uploaded URL or a bundled demo://stock/ image). */
+  coverPhotoUrl: string | null;
   createdAt: ISODate;
 }
 

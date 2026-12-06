@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,7 +16,16 @@ const BUCKETS = ['Needs attention', 'Open', 'In progress', 'Completed', 'Closed'
 const W_BUCKETS = ['Action or update', 'Pending applications', 'Upcoming', 'Completed work', 'Unsuccessful or withdrawn'];
 
 export default function MyJobs() {
-  const [tab, setTab] = useState<'hiring' | 'working'>('hiring');
+  // `?tab=working` (e.g. from the confirmation screen) opens a specific tab.
+  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
+  const asTab = (t?: string) => (t === 'working' ? 'working' : t === 'hiring' ? 'hiring' : null);
+  const [tab, setTab] = useState<'hiring' | 'working'>(asTab(tabParam) ?? 'hiring');
+  const [seenParam, setSeenParam] = useState(tabParam);
+  if (tabParam !== seenParam) {
+    setSeenParam(tabParam);
+    const t = asTab(tabParam);
+    if (t) setTab(t);
+  }
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
       <View style={styles.head}>

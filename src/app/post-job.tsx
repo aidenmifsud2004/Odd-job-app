@@ -45,7 +45,6 @@ export default function PostJob() {
   const [customDur, setCustomDur] = useState({ h: '', m: '' });
   const [hasDeadline, setHasDeadline] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [published, setPublished] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<{ id: string; title: string; step: number }[]>([]);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [uploading, setUploading] = useState(false);
@@ -186,7 +185,8 @@ export default function PostJob() {
       const id = await backend.saveDraft({ ...d, id: draftId.current, step: 5 });
       draftId.current = id;
       const jobId = await backend.publishDraft(id);
-      setPublished(jobId);
+      // Replace the form with the confirmation so Back can't return to it.
+      router.replace({ pathname: '/done', params: { kind: 'posted', id: jobId } });
     } catch (e) {
       fb.toast(friendlyError(e), { tone: 'error' });
     } finally {
@@ -209,26 +209,6 @@ export default function PostJob() {
   };
 
   if (loading) return <Screen header={<Header title="Post a job" />}><Loading /></Screen>;
-
-  if (published) {
-    return (
-      <Screen header={<Header back={false} title="" />} scroll={false}>
-        <View style={styles.done}>
-          <View style={styles.doneIcon}>
-            <Icon name="checkmark" size={40} color={colors.white} />
-          </View>
-          <Text variant="title" align="center">Your job is live</Text>
-          <Text variant="body" align="center" color={colors.textSecondary} style={{ maxWidth: 320 }}>
-            People can now apply. You’ll get a notification for each application — take your time choosing.
-          </Text>
-          <View style={{ gap: spacing.sm, alignSelf: 'stretch', marginTop: spacing.xl }}>
-            <Button title="View applications" size="lg" full onPress={() => router.replace(`/manage/${published}`)} testID="view-listing" />
-            <Button title="Go to My jobs" variant="ghost" full onPress={() => router.replace('/my-jobs')} />
-          </View>
-        </View>
-      </Screen>
-    );
-  }
 
   const fee = d.priceCents && d.priceCents >= settings.minJobCents ? priceBreakdown(d.priceCents, settings) : null;
   const saveHint = saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Draft saved' : undefined;
@@ -468,6 +448,4 @@ const styles = StyleSheet.create({
   optionCard: { flex: 1, gap: 4, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   optionRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center', padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   optionActive: { borderColor: colors.primary, backgroundColor: '#F3EEFB' },
-  done: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
-  doneIcon: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.success, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md },
 });

@@ -170,8 +170,8 @@ npx expo start         # run the app (scan the QR code with your phone)
 npx expo start --web   # run in a web browser
 npm run typecheck      # check the TypeScript code
 npm run lint           # check code style and common mistakes
-npm run test:engine    # 108 automated checks of the marketplace rules (demo mode engine)
-npm run test:db        # runs the Supabase SQL on a local Postgres and checks 94 rules (needs Postgres 16 installed)
+npm run test:engine    # 116 automated checks of the marketplace rules (demo mode engine)
+npm run test:db        # runs the Supabase SQL on a local Postgres and checks 102 rules (needs Postgres 16 installed)
 npm run build:web      # build the web app into dist/ (GitHub Actions does this automatically)
 npm run gen:seed       # regenerate supabase/seed.sql and supabase/setup.sql after changing demo content or migrations
 ```

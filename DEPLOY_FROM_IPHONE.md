@@ -62,6 +62,8 @@ At this point the app works in **demo mode**: your data stays on your phone, and
 4. Tap inside the editor, press and hold → **Paste**.
 5. Tap **Run**. You should see **"Success. No rows returned"**. It may also show a few harmless notices.
 
+> **Already ran `setup.sql` before December's picture update?** Don't run it again. Instead open **supabase/migrations/20261206000004_job_photos_demo_refresh.sql** in the same way, copy it, paste it into a new query and tap **Run**. It only adds the job pictures and the Explore refresh. Running it twice is harmless.
+
 If you don't have a project yet: **New project** → name `odd-job-beta` → create a strong database password (save it in your Passwords app; you won't need to share it) → Region **Central EU (Frankfurt)** → **Free** plan → Create, then wait about 2 minutes.
 
 ### Step 6 · Turn off email confirmation

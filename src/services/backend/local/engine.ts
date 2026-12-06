@@ -142,6 +142,9 @@ function seedDemoPeople(db: LocalDB, now: Date) {
   }
 }
 
+/** Demo jobs may only use the bundled illustrations (never arbitrary URLs). */
+const DEMO_STOCK_PHOTO = /^demo:\/\/stock\/[a-z0-9-]{1,40}$/;
+
 export class LocalEngine {
   db: LocalDB;
   clock: () => Date;
@@ -321,6 +324,7 @@ export class LocalEngine {
       customerId: j.customerId,
       publishedAt: j.publishedAt,
       createdAt: j.createdAt,
+      coverPhotoUrl: j.photos[0] ?? null,
     };
   }
 
@@ -1381,9 +1385,26 @@ export class LocalEngine {
 
   demoSeedJobs(uid: ID, seeds: DemoJobSeed[]): ID[] {
     if (seeds.length > 3) fail('You can generate up to three demo jobs at a time.');
+    for (const s of seeds) {
+      const photos = s.photos ?? [];
+      if (photos.length > 3 || photos.some((p) => !DEMO_STOCK_PHOTO.test(p))) fail('Demo jobs can only use the bundled demo photos.');
+    }
     const me = this.profile(uid);
-    const live = this.db.jobs.filter((j) => j.isDemo && j.demoOwner === uid && j.status === 'open').length;
-    if (live + seeds.length > 12) fail('You already have plenty of open demo jobs. Reset your demo data first.');
+    const open = this.db.jobs.filter((j) => j.isDemo && j.demoOwner === uid && j.status === 'open');
+    let excess = open.length + seeds.length - 12;
+    if (excess > 0) {
+      // Make room by retiring the caller's oldest open demo jobs that nobody has applied to.
+      // Jobs with any application (and so any booking) are never touched.
+      const untouched = open
+        .filter((j) => !this.db.applications.some((a) => a.jobId === j.id))
+        .sort((a, b) => (a.publishedAt ?? a.createdAt).localeCompare(b.publishedAt ?? b.createdAt));
+      if (untouched.length < excess) fail('You already have plenty of open demo jobs. Reset your demo data first.');
+      for (const j of untouched) {
+        if (excess-- <= 0) break;
+        j.status = 'withdrawn';
+        j.updatedAt = this.nowIso();
+      }
+    }
     const ids: ID[] = [];
     const now = this.nowIso();
     for (const s of seeds) {
@@ -1395,7 +1416,7 @@ export class LocalEngine {
         title: s.title,
         categoryId: s.categoryId,
         description: s.description,
-        photos: [],
+        photos: [...(s.photos ?? [])],
         mode: s.mode,
         locality: s.mode === 'remote' ? null : s.locality,
         address: s.mode === 'remote' ? null : s.address,

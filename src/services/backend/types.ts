@@ -81,6 +81,8 @@ export interface DemoJobSeed {
   scheduledAt: string | null;
   deadline: string | null;
   customerId: ID; // a demo profile id
+  /** Up to 3 bundled demo photos ('demo://stock/<name>'). */
+  photos: string[];
 }
 
 /**

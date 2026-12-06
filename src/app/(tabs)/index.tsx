@@ -1,21 +1,25 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FilterSheet } from '../../components/explore/FilterSheet';
 import { LocationSheet } from '../../components/explore/LocationSheet';
 import { JobCard } from '../../components/JobCard';
-import { BetaPill, Button, Chip, EmptyState, ErrorState, Icon, IconButton, Loading, Sheet, Text, Wordmark } from '../../components/ui';
+import { BetaPill, Button, Chip, EmptyState, ErrorState, Icon, IconButton, Loading, Sheet, Text, Wordmark, useFeedback } from '../../components/ui';
 import { findLocality } from '../../domain/localities';
 import { SORT_LABELS, applyExplore } from '../../domain/marketplace';
 import { backend } from '../../services/backend';
+import { friendlyError } from '../../services/backend/errors';
+import { buildDemoJobSeeds } from '../../services/demo/simulator';
 import { useApp } from '../../state/AppProvider';
 import { EMPTY_FILTERS, activeFilterCount, useExplore, type SortKey } from '../../state/ExploreStore';
 import { useLoad } from '../../state/useLoad';
 import { colors, radius, spacing } from '../../theme/tokens';
 
 export default function Explore() {
-  const { categories, unread, profile } = useApp();
+  const { categories, unread, profile, settings } = useApp();
+  const fb = useFeedback();
+  const [refreshingDemo, setRefreshingDemo] = useState(false);
   const { query, setQuery, sort, setSort, filters, setFilters, origin, setOrigin } = useExplore();
   const [showFilters, setShowFilters] = useState(false);
   const [showSort, setShowSort] = useState(false);
@@ -32,6 +36,22 @@ export default function Explore() {
 
   const jobs = useMemo(() => applyExplore(data ?? [], { query, filters, sort, origin, categories }), [data, query, filters, sort, origin, categories]);
   const nFilters = activeFilterCount(filters);
+
+  /** Adds three new demo jobs (new titles, pay and photos). Existing applications and bookings are left alone. */
+  const refreshDemoJobs = async () => {
+    if (refreshingDemo) return;
+    setRefreshingDemo(true);
+    try {
+      const shownTitles = (data ?? []).filter((j) => j.isDemo).map((j) => j.title);
+      await backend.demoSeedJobs(buildDemoJobSeeds(new Date(), Math.random, shownTitles));
+      await reload();
+      fb.toast('Three new demo jobs added', { icon: 'sparkles-outline' });
+    } catch (e) {
+      fb.toast(friendlyError(e), { tone: 'error' });
+    } finally {
+      setRefreshingDemo(false);
+    }
+  };
   const firstRemoteIndex = sort === 'closest' ? jobs.findIndex((j) => j.mode === 'remote') : -1;
 
   const header = (
@@ -42,6 +62,23 @@ export default function Explore() {
           <BetaPill onPress={() => router.push('/beta')} />
         </View>
         <IconButton icon="notifications-outline" label="Notifications" badge={unread.notifications} onPress={() => router.push('/notifications')} />
+      </View>
+      <View style={styles.headingRow}>
+        <Text variant="title" accessibilityRole="header">Explore</Text>
+        {settings.betaToolsEnabled ? (
+          <Pressable
+            onPress={refreshDemoJobs}
+            disabled={refreshingDemo}
+            accessibilityRole="button"
+            accessibilityLabel="Show three new demo jobs"
+            accessibilityState={{ disabled: refreshingDemo, busy: refreshingDemo }}
+            hitSlop={8}
+            style={({ pressed }) => [styles.refresh, pressed && { backgroundColor: colors.backgroundDeep }]}
+            testID="explore-refresh-demo"
+          >
+            {refreshingDemo ? <ActivityIndicator size="small" color={colors.primary} /> : <Icon name="refresh-outline" size={18} color={colors.primaryDark} />}
+          </Pressable>
+        ) : null}
       </View>
       <View style={styles.search}>
         <Icon name="search-outline" size={19} color={colors.textSecondary} />
@@ -135,6 +172,8 @@ export default function Explore() {
 const styles = StyleSheet.create({
   header: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, gap: spacing.md },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: spacing.xs },
+  headingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: -spacing.xs },
+  refresh: { width: 34, height: 34, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   search: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.surface, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, paddingLeft: spacing.lg, paddingRight: spacing.xs, minHeight: 46 },
   searchInput: { flex: 1, fontSize: 16, color: colors.text, paddingVertical: 10, outlineStyle: 'none' } as object,
   controls: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },

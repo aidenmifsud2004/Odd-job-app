@@ -34,6 +34,7 @@ function AuthGate() {
       <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
       <Stack.Screen name="post-job" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="checkout/[id]" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="done" options={{ animation: 'fade', gestureEnabled: false }} />
     </Stack>
   );
 }

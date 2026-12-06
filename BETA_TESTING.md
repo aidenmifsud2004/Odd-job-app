@@ -34,6 +34,7 @@ Tick these off as you go. Each one takes a minute or two.
 
 **As someone who wants to earn a little extra**
 - [ ] In **Explore**, try search, **sort**, **filters** and **Set location**.
+- [ ] Tap the small **refresh** button next to the **Explore** heading to get three new demo jobs (with pictures).
 - [ ] Apply to a demo job. On a negotiable job, try an **alternative offer** with a short explanation.
 - [ ] Wait for the demo customer to respond and book you (usually under a minute — keep the app open).
 - [ ] On the booking, tap **Request completion** (attach a photo if you like). The demo customer confirms shortly after.
@@ -50,7 +51,7 @@ Tick these off as you go. Each one takes a minute or two.
 
 ## Beta testing tools
 
-**Profile → Settings → Beta testing tools** lets you generate new demo jobs, ask for more demo applicants, simulate a completion request, skip waiting periods, and **reset your demo data**. These only affect your own demo data — never other testers.
+The refresh button next to **Explore** and **Profile → Settings → Beta testing tools** let you generate new demo jobs. The beta tools also let you ask for more demo applicants, simulate a completion request, skip waiting periods, and **reset your demo data**. These only affect your own demo data — never other testers.
 
 ## Reporting a problem
 

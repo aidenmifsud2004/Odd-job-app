@@ -56,9 +56,19 @@ const GENERIC_LOWER = 'I live nearby and can fit it in easily, so I can do it fo
 
 // ─────────────────────────── Demo job generation ───────────────────────────
 
-/** Builds three varied demo jobs: at least one fixed, one negotiable and one ASAP. */
-export function buildDemoJobSeeds(now = new Date(), rand = Math.random): DemoJobSeed[] {
-  const shuffled = [...DEMO_JOB_TEMPLATES].sort(() => rand() - 0.5);
+/** Bundled demo photo address, resolved by SmartImage to assets/stock/<name>.jpg. */
+export const demoStockUri = (name: string) => `demo://stock/${name}`;
+
+/**
+ * Builds three varied demo jobs: at least one fixed, one negotiable and one ASAP.
+ * Titles in `excludeTitles` (e.g. demo jobs already on screen) are avoided where
+ * possible so each refresh brings something new.
+ */
+export function buildDemoJobSeeds(now = new Date(), rand = Math.random, excludeTitles: string[] = []): DemoJobSeed[] {
+  const randomised = [...DEMO_JOB_TEMPLATES].sort(() => rand() - 0.5);
+  const fresh = randomised.filter((t) => !excludeTitles.includes(t.title));
+  // Fresh titles first; seen ones only as a fallback.
+  const shuffled = [...fresh, ...randomised.filter((t) => excludeTitles.includes(t.title))];
   const chosen: DemoJobTemplate[] = [];
   const take = (pred: (t: DemoJobTemplate) => boolean) => {
     const t = shuffled.find((x) => pred(x) && !chosen.includes(x) && !chosen.some((c) => c.categoryId === x.categoryId));
@@ -75,7 +85,9 @@ export function buildDemoJobSeeds(now = new Date(), rand = Math.random): DemoJob
   const customers = [...DEMO_CUSTOMERS].sort(() => rand() - 0.5);
   const malta = LOCALITIES.filter((l) => l.island === 'Malta');
   return chosen.map((t, i) => {
-    const price = pick(t.priceEuros, rand()) * 100;
+    // Base price from the template, nudged by -€2.50 / €0 / +€2.50 / +€5 so pay varies between refreshes.
+    const nudge = [-250, 0, 250, 500][Math.floor(rand() * 4) % 4];
+    const price = Math.max(1000, pick(t.priceEuros, rand()) * 100 + nudge);
     const locality = pick(malta, rand()).name;
     let scheduledAt: string | null = null;
     let deadline: string | null = null;
@@ -106,6 +118,7 @@ export function buildDemoJobSeeds(now = new Date(), rand = Math.random): DemoJob
       scheduledAt,
       deadline,
       customerId: customers[i % customers.length].id,
+      photos: [demoStockUri(t.photo)],
     };
   });
 }

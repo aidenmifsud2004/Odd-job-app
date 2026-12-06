@@ -32,7 +32,7 @@ src/
   state/                AppProvider (session, settings, unread counts, background loop), ExploreStore, useLoad
   theme/tokens.ts       Colours, spacing, radius, type, shadows
 supabase/
-  migrations/           001 schema + RLS · 002 business-rule functions · 003 storage, realtime, cron
+  migrations/           001 schema + RLS · 002 business-rule functions · 003 storage, realtime, cron · 004 job pictures + demo refresh
   seed.sql              Fictional demo people (generated)
   setup.sql             Migrations + seed in one file for the SQL Editor (generated)
   tests/                Supabase stand-in for local Postgres + journey checks
@@ -114,6 +114,17 @@ Server timestamps only (`completion_requested_at`, `auto_release_at`, `review_de
 
 Demo content (`src/services/demo/content.ts`) is the single source for both modes: `npm run gen:seed` regenerates `supabase/seed.sql` and `supabase/setup.sql`.
 
+## Job pictures
+
+- Every job card shows a small rounded picture and job details a large one: the job's first photo (`coverPhotoUrl` in the job summary), or a category illustration when the poster added none (`src/domain/jobImages.ts`).
+- Pictures are original illustrations bundled with the app in `assets/stock/` and referenced as `demo://stock/<name>`; `SmartImage` maps them to the bundled files. No external image service is used.
+- Demo jobs carry one of these pictures; `demo_seed_jobs` only accepts `demo://stock/` addresses.
+
+## Explore refresh and confirmation screen
+
+- The refresh button next to the Explore heading calls `demoSeedJobs` with three new seeds (`buildDemoJobSeeds`, avoiding titles already on screen, with varied pay). If that would exceed 12 open demo jobs, the tester's oldest demo jobs **that nobody has applied to** are withdrawn; jobs with applications or bookings are never touched. Hidden when the founder switches beta tools off.
+- `src/app/done.tsx` is the confirmation after posting, booking (successful payment) and reviewing. The form *replaces* itself with it (`router.replace`), so Back never returns to a finished form; **Back to Explore** / **View My Jobs** use `router.dismissTo` so the tabs aren't stacked twice. My jobs accepts `?tab=hiring|working`.
+
 ## Web app hosting
 
 - `npm run build:web` = `expo export --platform web` + `scripts/finalize-web.mjs` (fills the base path into `index.html` and `manifest.webmanifest`, copies `index.html` to `404.html` for deep links, adds `.nojekyll`).
@@ -135,7 +146,7 @@ Demo content (`src/services/demo/content.ts`) is the single source for both mode
 |---|---|
 | `npm run typecheck` | TypeScript, strict mode |
 | `npm run lint` | ESLint (Expo + React Compiler rules) |
-| `npm run test:engine` | 108 checks of the full lifecycle on the local engine |
-| `npm run test:db` | Applies all migrations + seed to a throwaway Postgres 16 with a minimal Supabase stand-in, then 94 checks of the SQL rules, RLS, privileges and storage policies |
+| `npm run test:engine` | 116 checks of the full lifecycle on the local engine |
+| `npm run test:db` | Applies all migrations + seed to a throwaway Postgres 16 with a minimal Supabase stand-in, then 102 checks of the SQL rules, RLS, privileges and storage policies |
 
 Browser journeys (web build at phone size, Playwright) were run during development: customer, worker, dispute/admin. See KNOWN_ISSUES.md for what has not been verified.

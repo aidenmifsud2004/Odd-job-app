@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { PersonRow } from '../../components/PersonRow';
 import { ReviewList } from '../../components/ReviewList';
+import { jobCoverUri } from '../../domain/jobImages';
 import { Badge, Button, Card, ErrorState, Header, IconButton, InfoRow, Loading, Notice, Screen, Section, SmartImage, Text, useFeedback } from '../../components/ui';
 import { categoryName } from '../../domain/categories';
 import { duration, euro, timeAgo } from '../../domain/format';
@@ -66,7 +67,12 @@ export default function JobDetailsScreen() {
       header={<Header title="Job details" right={!job.isOwner ? <IconButton icon="flag-outline" label="Report job" onPress={report} /> : null} />}
       footer={footer}
     >
-      <View style={{ gap: spacing.sm }}>
+      <SmartImage
+        uri={jobCoverUri({ coverPhotoUrl: job.photos[0]?.url ?? null, categoryId: job.categoryId })}
+        style={styles.hero}
+        label={job.photos.length ? 'Job photo' : `${categoryName(categories, job.categoryId)} illustration`}
+      />
+      <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
         <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
           <Badge label={categoryName(categories, job.categoryId)} tone="primary" />
           {job.scheduleType === 'asap' ? <Badge label="ASAP" tone="warning" icon="flash-outline" /> : null}
@@ -90,9 +96,9 @@ export default function JobDetailsScreen() {
         </Notice>
       ) : null}
 
-      {job.photos.length ? (
+      {job.photos.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: spacing.lg }} contentContainerStyle={{ gap: spacing.sm }}>
-          {job.photos.map((p) => (
+          {job.photos.slice(1).map((p) => (
             <SmartImage key={p.id} uri={p.url} style={styles.photo} label="Job photo" />
           ))}
         </ScrollView>
@@ -133,4 +139,8 @@ export default function JobDetailsScreen() {
   );
 }
 
-const styles = StyleSheet.create({ photo: { width: 220, height: 160, borderRadius: radius.lg } });
+const styles = StyleSheet.create({
+  // Large picture at the top: the first job photo, or the category illustration.
+  hero: { width: '100%', aspectRatio: 4 / 3, maxHeight: 280, borderRadius: radius.lg },
+  photo: { width: 220, height: 160, borderRadius: radius.lg },
+});
