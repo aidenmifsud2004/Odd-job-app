@@ -233,6 +233,19 @@ select t.ok(not exists (select 1 from jsonb_array_elements(public.list_marketpla
 select t.as_user('a0000000-0000-4000-8000-00000000000a');
 select t.ok(public.get_booking(t.get('booking1'))->>'status' = 'completed', 'reset does not touch real interactions');
 
+-- ── File storage rules
+reset role;
+select t.ok((select count(*) from storage.buckets) = 2, 'storage buckets created');
+select t.ok((select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects') = 4, 'storage policies created');
+set role authenticated;
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+insert into storage.objects (bucket_id, name) values ('public-media', 'b0000000-0000-4000-8000-00000000000b/avatars/me.jpg');
+select t.ok(true, 'users can upload into their own folder');
+select t.fails($$insert into storage.objects (bucket_id, name) values ('public-media', 'a0000000-0000-4000-8000-00000000000a/avatars/x.jpg')$$, 'row-level security', 'users cannot upload into someone else''s folder');
+insert into storage.objects (bucket_id, name) values ('private-media', 'b0000000-0000-4000-8000-00000000000b/messages/secret.pdf');
+select t.as_user('c0000000-0000-4000-8000-00000000000c');
+select t.ok((select count(*) from storage.objects where bucket_id = 'private-media') = 0, 'private files are hidden from other users');
+
 -- ── Blocking and account deletion
 select t.as_user('b0000000-0000-4000-8000-00000000000b');
 select public.block_user('c0000000-0000-4000-8000-00000000000c');

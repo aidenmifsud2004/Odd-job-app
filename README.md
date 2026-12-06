@@ -6,6 +6,8 @@ Odd Job is a Malta marketplace for small everyday jobs. One account can both **p
 
 > **Beta rules:** no real money moves, ever. Payments, refunds and payouts are simulated. There is no ID, email or SMS verification, and no bank details are collected.
 
+> 📱 **Working only from an iPhone?** Follow **[DEPLOY_FROM_IPHONE.md](DEPLOY_FROM_IPHONE.md)** instead. It puts Odd Job online as a free web app at **https://aidenmifsud2004.github.io/Odd-job-app/** that you and your friends can add to the home screen. No computer needed.
+
 ---
 
 ## Contents
@@ -28,7 +30,7 @@ Odd Job is a Malta marketplace for small everyday jobs. One account can both **p
 | What it is | Everything is stored on your phone only | All testers share one online database |
 | Needs an account anywhere? | No | A free Supabase account |
 | Testers can interact with each other? | No — only with fictional demo users | Yes, plus demo users |
-| How to switch | Nothing to do | Add two settings to a `.env` file (below) |
+| How to switch | Nothing to do | Add two settings: GitHub secrets for the web app ([guide](DEPLOY_FROM_IPHONE.md)), or a `.env` file when running from a computer (below) |
 
 The app shows which mode it is in on the welcome screen and in **Profile → Settings**.
 
@@ -100,9 +102,8 @@ Even without it, timers are processed whenever any tester has the app open.
 
 ### 5. Connect the app
 
-1. In Supabase open **Project Settings → API** (or **Data API**).
-2. Copy the **Project URL** and the **anon public** key. These two values are designed to be inside apps — they are safe to use here.
-   **Never copy the `service_role` key anywhere in this project.** The app does not need it.
+1. In Supabase open **Project Settings → Data API** and copy the **Project URL**, then **API Keys** and copy the **Publishable key** (`sb_publishable_…`; older projects call it **anon public**). These two values are designed to be inside apps — they are safe to use here.
+   **Never copy the Secret key or the `service_role` key anywhere in this project.** The app does not need them.
 3. In the project folder, copy `.env.example` to a new file called `.env` and fill in the two values:
    ```
    EXPO_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
@@ -130,11 +131,11 @@ In demo mode, the first account created on a device is automatically the founder
 
 ## Invite testers
 
-The simplest free option while you are testing with friends:
+**Recommended: the web app.** Once deployed ([DEPLOY_FROM_IPHONE.md](DEPLOY_FROM_IPHONE.md)), send friends the link **https://aidenmifsud2004.github.io/Odd-job-app/**. They open it in Safari (or Chrome on Android) and tap **Share → Add to Home Screen**. It's free and always available, and it updates automatically whenever `main` changes.
 
-- Everyone installs **Expo Go**, you run `npx expo start --tunnel` on your computer and share the QR code. Testers can use the app while your computer is running it.
-
-For testers who should be able to use it any time, you will later create an installable build with EAS (`npx eas-cli@latest build --profile preview`). EAS has a free tier, but building for iPhone requires an Apple Developer account (paid). **Nothing has been published or deployed** — that is your decision to make when you are ready.
+Alternatives:
+- **Expo Go:** you run `npx expo start --tunnel` on a computer and share the QR code. This only works while that computer is running it.
+- **Native app builds** with EAS (`npx eas-cli@latest build --profile preview`). Building for iPhone requires a paid Apple Developer account, so this hasn't been set up.
 
 Ask testers to read [BETA_TESTING.md](BETA_TESTING.md).
 
@@ -170,7 +171,8 @@ npx expo start --web   # run in a web browser
 npm run typecheck      # check the TypeScript code
 npm run lint           # check code style and common mistakes
 npm run test:engine    # 108 automated checks of the marketplace rules (demo mode engine)
-npm run test:db        # runs the Supabase SQL on a local Postgres and checks 89 rules (needs Postgres 16 installed)
+npm run test:db        # runs the Supabase SQL on a local Postgres and checks 94 rules (needs Postgres 16 installed)
+npm run build:web      # build the web app into dist/ (GitHub Actions does this automatically)
 npm run gen:seed       # regenerate supabase/seed.sql and supabase/setup.sql after changing demo content or migrations
 ```
 
@@ -183,6 +185,7 @@ npm run gen:seed       # regenerate supabase/seed.sql and supabase/setup.sql aft
 | [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | What Odd Job does, every rule, every screen |
 | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | Colours, type, spacing, components, tone of voice |
 | [TECHNICAL_SPEC.md](TECHNICAL_SPEC.md) | Architecture, database, security, demo system |
+| [DEPLOY_FROM_IPHONE.md](DEPLOY_FROM_IPHONE.md) | Put the web app online and connect Supabase, step by step, from an iPhone |
 | [BETA_TESTING.md](BETA_TESTING.md) | Guide for testers |
 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | What is not finished or not yet verified |
 | [CLAUDE.md](CLAUDE.md) | Instructions for AI coding assistants working on this project |
