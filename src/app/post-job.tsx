@@ -299,6 +299,9 @@ export default function PostJob() {
               ) : null}
             </View>
           </View>
+          <Notice icon="shield-checkmark-outline">
+            Keep it to everyday, low-risk tasks. During the beta, please don’t post electrical, gas or plumbing work, work at height, childcare or care work, driving people, or anything that needs a licence.
+          </Notice>
         </View>
       ) : null}
 

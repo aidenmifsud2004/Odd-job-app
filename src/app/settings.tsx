@@ -80,7 +80,7 @@ export default function Settings() {
             ) : null}
             <Divider />
             <Info open={open} onToggle={(k) => setOpen(open === k ? null : k)} k="beta" title="About the beta" icon="information-circle-outline">
-              Odd Job is in private testing. All payments, fees, refunds and payouts are simulated — no real money moves and no card details are collected. Listings marked “Demo” and people labelled “Demo” are fictional and generated so you can try every part of the app on your own.
+              Odd Job is in private testing. All payments, fees, refunds and payouts are simulated — no real money moves and no card details are collected. Listings marked “Demo” and people labelled “Demo” are fictional and generated so you can try every part of the app on your own. Please keep jobs to everyday, low-risk tasks — no electrical, gas or plumbing work, work at height, childcare or care work, driving people, or anything that needs a licence.
             </Info>
             <Divider />
             <Info open={open} onToggle={(k) => setOpen(open === k ? null : k)} k="privacy" title="Privacy" icon="lock-closed-outline">

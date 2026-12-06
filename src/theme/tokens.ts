@@ -9,22 +9,22 @@ export const colors = {
   backgroundDeep: '#E1D9F0', // pressed / inset areas
   surface: '#F7F4FC', // cards and elevated surfaces
   white: '#FFFFFF',
-  primary: '#7863A6', // primary interactive (white text on it: 4.9:1)
+  primary: '#7863A6', // primary interactive (white text on it: 5.1:1)
   primaryPressed: '#665393',
   primaryDark: '#5A4888', // prices and emphasis on light surfaces
   primarySoft: '#DDD3EF', // selected chips, soft fills
   secondary: '#A99AC8',
   text: '#30263E', // dark plum
   textSecondary: '#645575',
-  textMuted: '#7D7090', // placeholders, captions (4.5:1 on surface)
+  textMuted: '#6E6182', // placeholders, captions (≥4.5:1 on background and surface)
   border: '#D8CFE8',
   borderStrong: '#C3B6DA',
   // Muted state tones (no bright, saturated colours)
-  success: '#4E7D63',
+  success: '#3D6A51',
   successSoft: '#DCEBE2',
-  warning: '#8A6A2F',
+  warning: '#755720',
   warningSoft: '#F1E7D3',
-  danger: '#A14B5A',
+  danger: '#923F4E',
   dangerSoft: '#F3DDE1',
   overlay: 'rgba(48, 38, 62, 0.38)',
 } as const;

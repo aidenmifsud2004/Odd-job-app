@@ -1,0 +1,65 @@
+# Odd Job — Beta testing guide
+
+Thank you for helping test **Odd Job**, a Malta app for small everyday jobs. One account lets you both **post jobs** and **do jobs**.
+
+## Before you start
+
+- **No real money is involved.** Every payment, fee, refund and payout is simulated. You will never be asked for card or bank details.
+- **No verification.** You won't be asked for ID or to confirm your email.
+- **Demo people are fictional.** Anything labelled **Demo** was generated so you can try things on your own. Their addresses are fictional too.
+- Please use **made-up addresses** (e.g. "12, Test Street, Sliema") when posting in-person jobs.
+- Keep jobs to everyday, low-risk tasks (no electrical, gas or plumbing work, work at height, childcare, driving people or anything needing a licence).
+
+## Getting in
+
+1. Install **Expo Go** from the App Store or Google Play.
+2. Scan the QR code the founder sends you (iPhone: Camera app; Android: Expo Go → Scan QR code).
+3. Tap **Create an account**.
+
+## Things to try
+
+Tick these off as you go. Each one takes a minute or two.
+
+**As someone who needs help**
+- [ ] Post a **negotiable** job (tap the round **+** button). Try going back and forth between steps, then close and reopen — your draft is kept.
+- [ ] Watch three **demo applicants** arrive within about 20 seconds (you'll get notifications).
+- [ ] Open an applicant, look at their profile, and send a **counteroffer**.
+- [ ] **Book** someone. At checkout, first tick **Simulate a failed payment** to see a declined payment, then try again normally.
+- [ ] Check the address now appears on the booking, and **message** the worker — they'll reply.
+- [ ] Tap **Job complete**, then leave a **review**. Notice you can't see their review until you've both reviewed.
+- [ ] Post a **fixed-price** job and check all applicants apply at your price.
+- [ ] Edit a live job's price and see the existing applications become "Outdated".
+
+**As someone who wants to earn a little extra**
+- [ ] In **Explore**, try search, **sort**, **filters** and **Set location**.
+- [ ] Apply to a demo job. On a negotiable job, try an **alternative offer** with a short explanation.
+- [ ] Wait for the demo customer to respond and book you (usually under a minute — keep the app open).
+- [ ] On the booking, tap **Request completion** (attach a photo if you like). The demo customer confirms shortly after.
+- [ ] Check **My jobs → Working** and the **Pending payments** line.
+
+**Edge cases**
+- [ ] Raise a **dispute** on a booking and see the automatic release pause.
+- [ ] **Cancel** a booking and check the simulated refund.
+- [ ] Use **Profile → Settings → Beta testing tools** to skip the 48-hour countdown and the 7-day review window.
+- [ ] Report or block a user.
+
+**With other testers (shared beta only)**
+- [ ] Ask another tester to apply to one of your jobs, negotiate, book them and chat.
+
+## Beta testing tools
+
+**Profile → Settings → Beta testing tools** lets you generate new demo jobs, ask for more demo applicants, simulate a completion request, skip waiting periods, and **reset your demo data**. These only affect your own demo data — never other testers.
+
+## Reporting a problem
+
+Please send the founder:
+
+1. What you were trying to do
+2. What happened instead (a screenshot helps a lot)
+3. Your phone model (iPhone / Android) and roughly what time it happened
+
+Ideas and "this felt confusing" comments are just as valuable as bugs.
+
+## Your data
+
+Only your name, email and anything you choose to add to your profile are stored. Your location is used only on your phone to sort jobs and is never saved. You can delete your account in **Settings**. Beta data may be wiped at any time.
