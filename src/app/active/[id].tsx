@@ -116,7 +116,11 @@ export default function ActiveJob() {
       {b.bonusCents && b.bonusStatus !== 'none' ? (
         <Card style={{ marginBottom: spacing.lg, gap: spacing.xs }} testID="active-bonus">
           {b.bonusStatus === 'pending' && b.bonusDeadline && Date.parse(b.bonusDeadline) > now.getTime() ? (
-            <>
+            <View
+              style={{ gap: spacing.xs }}
+              accessible
+              accessibilityLabel={`ASAP bonus of ${euro(b.bonusCents)}: ${elapsedWords(Date.parse(b.bonusDeadline) - now.getTime())} left. ${isCustomer ? `Paid if ${first} requests completion by` : 'Request completion by'} ${time24(b.bonusDeadline)}.`}
+            >
               <Text variant="caption">{`ASAP bonus · ${euro(b.bonusCents)}`}</Text>
               <Text variant="heading" testID="active-bonus-left">{`${stopwatch(Date.parse(b.bonusDeadline) - now.getTime())} left`}</Text>
               <Text variant="caption" color={colors.text}>
@@ -124,7 +128,7 @@ export default function ActiveJob() {
                   ? `Paid if ${first} requests completion by ${time24(b.bonusDeadline)}. Your confirmation time doesn’t affect it.`
                   : `Request completion by ${time24(b.bonusDeadline)} to earn it. Only the time you send the completion request counts — not when the customer confirms.`}
               </Text>
-            </>
+            </View>
           ) : (
             <BonusStatusLine b={b} isCustomer={isCustomer} now={now} />
           )}

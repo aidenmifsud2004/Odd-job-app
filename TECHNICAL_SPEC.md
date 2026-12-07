@@ -127,11 +127,34 @@ Demo content (`src/services/demo/content.ts`) is the single source for both mode
 
 ## Web app hosting
 
-- `npm run build:web` = `expo export --platform web` + `scripts/finalize-web.mjs` (fills the base path into `index.html` and `manifest.webmanifest`, copies `index.html` to `404.html` for deep links, adds `.nojekyll`).
-- `public/index.html` is the page template: iPhone home-screen meta tags, `viewport-fit=cover` (safe areas) and `maximum-scale=1` (no zoom when typing). `public/` also holds the manifest and icons.
+- `npm run build:web` = `expo export --platform web` + `scripts/finalize-web.mjs` (fills the base path into `index.html` and `manifest.webmanifest`, copies `index.html` to `404.html` for deep links, adds `.nojekyll`, writes the build id and `version.json`).
+- `public/index.html` is the page template: iPhone home-screen meta tags, `viewport-fit=cover` (safe areas; pinch-zoom stays allowed, text boxes use 16px+ text so iPhone does not zoom into them). `public/` also holds the manifest and icons.
 - `app.config.js` sets `experiments.baseUrl` from `EXPO_BASE_URL`, because GitHub Pages serves the site from `/Odd-job-app/`.
 - `.github/workflows/deploy-web.yml` runs on pushes to `main` (or manually). It installs, typechecks, runs the rule tests, refuses secret Supabase keys, builds and deploys to GitHub Pages. The Supabase URL and publishable key come from repository secrets; without them the build runs in demo mode.
 - See [DEPLOY_FROM_IPHONE.md](DEPLOY_FROM_IPHONE.md).
+
+## Updates without reinstalling (web)
+
+- `finalize-web.mjs` creates a build id (`<version>-<commit>-<time>`), stamps it into `index.html` as `<meta name="oddjob-build">` and writes `version.json`.
+- `src/components/UpdateChecker.tsx` (mounted in `_layout.tsx`, web only) fetches `version.json` with `cache: 'no-store'` on launch, on `visibilitychange` (back to the foreground), on `pageshow` from the back-forward cache (iPhone home-screen apps restored from memory) and every 30 minutes.
+- If the build differs, the app re-fetches the page with `cache: 'reload'` (so Safari's HTTP cache gets the new HTML) and reloads. This happens automatically on launch or after 5+ minutes in the background; otherwise a banner offers **Update**, so nothing being typed is lost. It tries automatically only once per build per session (sessionStorage), which avoids a reload loop while GitHub Pages' cache (up to 10 minutes) catches up.
+- A reload keeps `localStorage`: the session, demo-mode database (`oddjob.localdb.v1`, upgraded by `migrateDB`, never wiped), drafts, appearance and safety settings.
+- There is no service worker, and the JavaScript bundles have content-hashed names, so only the HTML can be stale.
+- The version lives in `src/version.ts`, `package.json` and `app.json`; `test:engine` checks they match.
+
+## ASAP completion bonus
+
+- Rules in `src/domain/bonus.ts` and `_bonus_problem` (migration 007): single-day ASAP jobs, not `moving`; at least €2, at most half the job payment (rounded down to 50c, max €100); time limit from 1, 2, 3, 4, 6 or 8 hours and not shorter than the estimated duration.
+- Jobs: `bonus_cents`, `bonus_window_minutes`. Changing them is a material edit, so existing applications become outdated.
+- Checkout: `fee = fee(amount + bonus)`, `total = amount + bonus + fee`. The payment and payout store `bonus_cents`; the `total_ok` and `no_double_payment` constraints include it. Checkout refuses a bonus over half a lower negotiated amount.
+- Bookings: `bonus_status` is one of `none`, `pending`, `earned`, `missed`, `disputed`, `released` or `refunded`. The booking also stores `bonus_deadline` (payment time + window), `bonus_fee_cents` (fee share refunded with an unearned bonus), `bonus_refund_at`, `bonus_dispute_reason` and `bonus_note`.
+- Decided by `completion_requested_at`, not by the customer's confirmation:
+  - Requesting completion in time makes the bonus `earned`.
+  - Release then adds it to `released_cents` and marks it `released`.
+  - If the time limit passes while the job is booked or in progress, the bonus becomes `missed`.
+  - On release, a missed bonus waits `completion_window_hours` (48 h) in `bonus_refund_at`, then `run_due_tasks` refunds it.
+- The worker can call `dispute_bonus` during the hold. The admin then decides with `admin_resolve_bonus` (pay or refund).
+- Cancelling refunds the bonus. A dispute refund also refunds it; a settlement pays it only if it was already earned.
 
 ## Replacing simulated payments with Stripe Connect (later)
 
@@ -146,7 +169,8 @@ Demo content (`src/services/demo/content.ts`) is the single source for both mode
 |---|---|
 | `npm run typecheck` | TypeScript, strict mode |
 | `npm run lint` | ESLint (Expo + React Compiler rules) |
-| `npm run test:engine` | 116 checks of the full lifecycle on the local engine |
-| `npm run test:db` | Applies all migrations + seed to a throwaway Postgres 16 with a minimal Supabase stand-in, then 102 checks of the SQL rules, RLS, privileges and storage policies |
+| `npm run test:engine` | 119 checks of the full lifecycle plus 117 Beta 2.0 checks (calendar, durations, archive, start job, reviews, safety, ASAP bonus, version) on the local engine |
+| `npm run test:db` | Applies all migrations + seed to a throwaway Postgres 16 with a minimal Supabase stand-in, re-runs the Beta 2.0 migrations (must be harmless), then 189 checks of the SQL rules, RLS, privileges and storage policies |
+| `npm run test:a11y` | Contrast and colour-vision checks for every theme |
 
 Browser journeys (web build at phone size, Playwright) were run during development: customer, worker, dispute/admin. See KNOWN_ISSUES.md for what has not been verified.

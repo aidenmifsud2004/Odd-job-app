@@ -1,3 +1,4 @@
+import { APP_LABEL, APP_VERSION } from '../version';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -131,7 +132,7 @@ export default function Settings() {
             You’re in demo mode: data stays on this device. To test with friends on their own phones, the shared beta backend needs to be set up (see README).
           </Notice>
         ) : null}
-        <Text variant="caption" align="center" style={{ marginTop: spacing.xl }}>Odd Job · private beta · v0.1.0</Text>
+        <Text variant="caption" align="center" style={{ marginTop: spacing.xl }}>{`Odd Job · private ${APP_LABEL} · v${APP_VERSION}`}</Text>
       </View>
     </Screen>
   );

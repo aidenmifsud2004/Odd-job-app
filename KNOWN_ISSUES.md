@@ -1,8 +1,8 @@
 # Odd Job — Known issues and unverified areas
 
-Last updated: 6 December 2026 (job pictures, Explore refresh and confirmation screen). This list is honest about what has and hasn't been checked.
+Last updated: 7 December 2026 (Beta 2.0 release). This list is honest about what has and hasn't been checked.
 
-## Beta 2.0 progress (in development)
+## Beta 2.0 status
 
 - Phase 1 (themes, text sizes, accessibility review, simpler Explore) — done and tested.
 - Phase 2 (calendar, chat archive, help centre, multi-day jobs and new durations, applicant sorting and filters) — done and tested: `npm run test:engine` (116 + 49 checks), `npm run test:db` (119 checks), and a browser walkthrough at phone size in local demo mode. Supabase projects set up before Beta 2.0 need migration `20261207000005`.
@@ -17,6 +17,19 @@ Last updated: 6 December 2026 (job pictures, Explore refresh and confirmation sc
 - **The time limit is checked in the background about once a minute** on the shared beta (and whenever the app is open in demo mode), so the "Bonus not earned" status can appear up to a minute after the deadline. The decision itself always uses the exact times.
 - **Negotiated offers:** if a worker offers a lower amount, the job's bonus must still be at most half of it. Otherwise checkout asks the customer to lower the bonus first (this marks existing applications as outdated, as any important edit does).
 - **Bonus disputes are decided by the founder** in Admin → Disputes; there is no automatic decision, even for demo bookings.
+
+- Release (version 2.0.0, updates without reinstalling, CHANGELOG and documents) — done. The update checker was tested in a browser against a local server that behaves like GitHub Pages (`/Odd-job-app/` path, 404 fallback). Four cases were checked:
+  - A new version while the app is open shows the banner, and tapping it loads the new version.
+  - An old cached page opening while a newer version is online reloads by itself.
+  - A host still serving the old page after that reload gives exactly one automatic reload, then the banner (no reload loop).
+  - In every case, data saved on the device was kept.
+
+### Updates without reinstalling — limits
+
+- **Not yet tested on a real iPhone or on the live GitHub Pages site** (neither is reachable from this development environment). iPhone home-screen apps are sometimes restored from memory without any event the app can see; in that case the update arrives the next time the app is fully closed and reopened, or within 30 minutes while it is open.
+- **The first update to Beta 2.0 still needs one manual reopen**, because the version already on people's phones doesn't contain the update checker yet. DEPLOY_FROM_IPHONE.md → "Good to know" explains it.
+- GitHub Pages may keep serving the previous page for up to 10 minutes after a deploy. The app keeps checking, so the update arrives shortly after.
+- Native builds (Expo Go) don't use this checker; Expo Go loads the latest code when the project is reopened.
 
 ### Phase 3 limitations (by design or not yet verified)
 
@@ -34,8 +47,9 @@ Last updated: 6 December 2026 (job pictures, Explore refresh and confirmation sc
 |---|---|
 | TypeScript (`npm run typecheck`) | Passes |
 | Lint (`npm run lint`) | Passes |
-| Marketplace rules on the local engine (`npm run test:engine`) | 116 / 116 checks pass |
-| Supabase SQL on a local Postgres 16 with a minimal Supabase stand-in (`npm run test:db`) | 102 / 102 checks pass — migrations (including the new 004 migration), job pictures, demo refresh limits, seed, RLS, privileges, storage upload/read rules, full lifecycle, double-booking race, disputes, demo scoping, reset |
+| Marketplace rules on the local engine (`npm run test:engine`) | 119 / 119 Beta 1 checks and 117 / 117 Beta 2.0 checks pass (saved-data upgrade, durations, calendar, applicants, chat archive, start job and sessions, review tags and disputes, safety reports, ASAP bonus, version numbers, help centre) |
+| Supabase SQL on a local Postgres 16 with a minimal Supabase stand-in (`npm run test:db`) | 189 / 189 checks pass — all seven migrations, then migrations 005–007 run a second time (harmless), seed, RLS, privileges, storage upload/read rules, full lifecycle, double-booking race, disputes, demo scoping, Beta 2.0 rules (calendar, archive, start job, reviews, safety, ASAP bonus) |
+| Colour contrast and colour-vision check (`npm run test:a11y`) | Passes in all four themes |
 | Web build (`expo export --platform web`) | Builds |
 | Browser journeys at phone size (390 × 844, Chromium, **local demo mode**) | Passed: register → post job (5 steps, validation, drafts) → 3 demo applicants → applicant → failed payment → successful payment → address revealed → chat with demo reply → job complete → double-blind review → My jobs / notifications / inbox. Worker: explore search/sort/filters/location sheet → job details (address hidden) → apply with alternative offer → demo customer books → request completion with 48 h countdown → demo customer confirms → payment released. Dispute → founder resolves with refund → booking shows refund. Beta tools, reset, profile, settings, admin screens render. |
 | Web app under the GitHub Pages address (`/Odd-job-app/` sub-path, deep links via 404 fallback), local demo mode | Customer and worker journeys re-run and pass; manifest and home-screen icons served |
@@ -44,7 +58,8 @@ Last updated: 6 December 2026 (job pictures, Explore refresh and confirmation sc
 
 ## Not yet verified
 
-- **The live GitHub Pages site and the Actions workflow.** The workflow file is written and its build steps were run here, but it has not yet run on GitHub (it needs Pages switched on and a merge to `main`).
+- **Beta 2.0 on the live GitHub Pages site.** The build steps of the deploy workflow were run here, but the live site can't be reached from this development environment, so Beta 2.0 will first be seen live after merging.
+- **Beta 2.0 on a live Supabase project.** Migrations 005–007 were tested on the local Postgres stand-in only (including running them twice). Run them in your project before or straight after merging (DEPLOY_FROM_IPHONE.md, Step 5).
 - **"Add to Home Screen" on a real iPhone.** The icons, manifest and iPhone settings are in place and were checked in a desktop browser, but not on an actual iPhone. Safari on iPhone may differ slightly (status bar area, keyboard, photo picker).
 - **Real phones.** The app has not been run on a physical iPhone or Android device, or in iOS/Android simulators, from this development environment. It uses only modules included in Expo Go, but native-only behaviour (keyboard handling, photo/file pickers, location permission prompts, safe areas on notched phones, Android back button) still needs a manual check.
 - **A real Supabase project.** The SQL was tested on plain Postgres with a stand-in for Supabase Auth. Not yet exercised against a live project: sign-up via Supabase Auth, the `SupabaseBackend` adapter end-to-end, Supabase's real Storage service (the bucket and upload/read rules were checked against a local stand-in only), Realtime delivery, and pg_cron scheduling.

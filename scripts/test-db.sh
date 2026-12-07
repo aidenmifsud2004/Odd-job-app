@@ -17,5 +17,7 @@ PSQL="$RUN env PGOPTIONS=$PGOPTIONS $PGBIN/psql -h $DIR -p $PORT -U postgres -d 
 $PSQL -f supabase/tests/stub_supabase.sql
 for f in supabase/migrations/*.sql; do echo "• $f"; $PSQL -f "$f"; done
 $PSQL -f supabase/seed.sql
+# The Beta 2.0 migrations are pasted by hand into existing projects: running them twice must be harmless.
+for f in supabase/migrations/2026120700000*.sql; do echo "• again: $f"; $PSQL -f "$f"; done
 echo "• supabase/tests/journeys.sql"
 $PSQL -o /dev/null -f supabase/tests/journeys.sql

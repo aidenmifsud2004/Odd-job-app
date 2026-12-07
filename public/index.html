@@ -9,6 +9,10 @@
     <title>%WEB_TITLE%</title>
     <meta name="description" content="Odd Job — a little help, a little extra. Private beta." />
     <meta name="robots" content="noindex, nofollow" />
+    <!-- Filled in by scripts/finalize-web.mjs; the app compares it with version.json to pick up updates. -->
+    <meta name="oddjob-build" content="%BUILD_ID%" />
+    <!-- Ask browsers to check for a newer page each time (the app's code files have unique names). -->
+    <meta http-equiv="Cache-Control" content="no-cache" />
 
     <!-- Installable web app ("Add to Home Screen") -->
     <link rel="manifest" href="%BASE_URL%/manifest.webmanifest" />

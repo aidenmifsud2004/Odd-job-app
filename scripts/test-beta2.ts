@@ -9,6 +9,8 @@ import { filterApplicants, sortApplicants } from '../src/domain/applicants';
 import { durationKindOf, jobDurationText, workingDays } from '../src/domain/duration';
 import { duration } from '../src/domain/format';
 import { FAQ } from '../src/content/faq';
+import { readFileSync } from 'node:fs';
+import { APP_VERSION } from '../src/version';
 import { bonusProblem, maxBonusCents } from '../src/domain/bonus';
 import { buildDemoJobSeeds } from '../src/services/demo/simulator';
 import type { JobDraftInput } from '../src/domain/types';
@@ -367,6 +369,11 @@ async function main() {
   const demoSeeds = Array.from({ length: 40 }, () => buildDemoJobSeeds(new Date(now))).flat();
   const withBonus = demoSeeds.filter((sd) => sd.bonusCents != null);
   ok(withBonus.length > 0 && withBonus.every((sd) => bonusProblem({ ...sd, bonusCents: sd.bonusCents ?? null, bonusWindowMinutes: sd.bonusWindowMinutes ?? null }) === null), 'some demo jobs carry a valid bonus, never on moving or scheduled jobs');
+
+  // ── Release
+  const pkgVersion = JSON.parse(readFileSync('package.json', 'utf8')).version;
+  const appVersion = JSON.parse(readFileSync('app.json', 'utf8')).expo.version;
+  ok(APP_VERSION === '2.0.0' && pkgVersion === APP_VERSION && appVersion === APP_VERSION, 'version 2.0.0 is the same in the app, package.json and app.json');
 
   // ── Help centre content
   ok(FAQ.length === 7 && FAQ.every((c) => c.items.length >= 3), 'help centre has all seven categories with questions');

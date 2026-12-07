@@ -45,6 +45,12 @@ Profile → Settings → **Text size**: Standard, Large (×1.15), Extra large (�
 
 Buttons are at least 44 × 44 pt (36 pt small buttons get an extra hit area). Checked visually at 390 × 844 (iPhone 12–16 size) in every theme and text size.
 
+## Beta 2.0 additions
+
+- The on-job timer and the ASAP bonus countdown have spoken labels ("Time since start: 50 minutes"), and the big Complete button announces its state (disabled while waiting for confirmation).
+- The update banner is a single button with a full spoken label ("A new version of Odd Job is ready. Tap to update. Your saved data is kept.").
+- Bonus, safety and review-tag screens were checked visually in Classic lavender at standard text and in Dark at extra-large text at 390 × 844.
+
 ## Known limits
 
 - Screen readers (VoiceOver/TalkBack): labels and roles are set, but no full screen-reader session has been carried out yet.

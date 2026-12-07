@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SafetyWatcher } from '../components/SafetyWatcher';
+import { UpdateChecker } from '../components/UpdateChecker';
 import { FeedbackProvider } from '../components/ui/Feedback';
 import { Loading } from '../components/ui/States';
 import { AppProvider, useApp } from '../state/AppProvider';
@@ -54,6 +55,7 @@ export default function RootLayout() {
         <ExploreProvider>
           <FeedbackProvider>
             <AuthGate />
+            <UpdateChecker />
           </FeedbackProvider>
         </ExploreProvider>
       </AppProvider>

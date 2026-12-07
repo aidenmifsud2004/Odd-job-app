@@ -190,14 +190,14 @@ export default function BookingScreen() {
         <Card style={{ gap: 2 }}>
           {isCustomer ? (
             <>
-              <KeyValue label="Job payment (guaranteed)" value={euro(b.amountCents)} />
+              <KeyValue label={b.bonusCents ? 'Job payment (guaranteed)' : 'Job payment'} value={euro(b.amountCents)} />
               {b.bonusCents ? <KeyValue label="ASAP bonus (conditional)" value={euro(b.bonusCents)} /> : null}
               <KeyValue label="Booking fee" value={euro(b.feeCents)} muted />
               <KeyValue label="Total paid (simulated)" value={euro(b.totalCents)} strong />
             </>
           ) : (
             <>
-              <KeyValue label="Your payment (guaranteed)" value={euro(b.amountCents)} strong />
+              <KeyValue label={b.bonusCents ? 'Your payment (guaranteed)' : 'Your payment'} value={euro(b.amountCents)} strong />
               {b.bonusCents ? <KeyValue label="ASAP bonus (conditional)" value={`+${euro(b.bonusCents)}`} /> : null}
             </>
           )}
