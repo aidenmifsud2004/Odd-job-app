@@ -403,6 +403,113 @@ select t.as_user('c0000000-0000-4000-8000-00000000000c');
 select t.fails($$select public.admin_review_dispute(t.get('rd'), 'keep', 'x', null)$$, 'founder', 'only the admin decides review disputes');
 select t.ok((select count(*) from public.review_disputes) = 0, 'review disputes are not readable directly');
 
+-- ══ Beta 2.0 — phase 4: ASAP completion bonus (simulated) ══
+reset role;
+create function t.bonus_job(p_title text, p_extra jsonb) returns uuid language sql as $$
+  select public.publish_draft(public.save_draft(jsonb_build_object(
+    'title', p_title, 'categoryId', 'gardening', 'description', 'Trim the hedge and bag the clippings, tools provided.',
+    'mode', 'in_person', 'locality', 'Mosta', 'address', '8, Demo Road, Mosta', 'scheduleType', 'asap',
+    'durationMinutes', 120, 'priceCents', 4000, 'pricing', 'fixed', 'step', 5) || p_extra)) $$;
+grant execute on function t.bonus_job(text, jsonb) to authenticated;
+set role authenticated;
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.fails($$select t.bonus_job('Bonus scheduled', jsonb_build_object('scheduleType', 'scheduled', 'scheduledAt', now() + interval '3 days', 'bonusCents', 1000, 'bonusWindowMinutes', 180))$$, 'only be added to asap', 'bonus only on ASAP jobs');
+select t.fails($$select t.bonus_job('Bonus moving', '{"categoryId":"moving","bonusCents":1000,"bonusWindowMinutes":180}')$$, 'moving and lifting', 'no speed bonus on moving and lifting');
+select t.fails($$select t.bonus_job('Bonus too big', '{"bonusCents":2500,"bonusWindowMinutes":180}')$$, 'at most half', 'bonus at most half the payment');
+select t.fails($$select t.bonus_job('Bonus too small', '{"bonusCents":100,"bonusWindowMinutes":180}')$$, 'at least €2.00', 'bonus at least €2');
+select t.fails($$select t.bonus_job('Bonus short window', '{"bonusCents":1000,"bonusWindowMinutes":60}')$$, 'at least as long', 'time limit covers the estimated duration');
+select t.fails($$select t.bonus_job('Bonus no window', '{"bonusCents":1000}')$$, 'both the bonus amount', 'bonus needs a time limit');
+select t.set('bj1', t.bonus_job('Hedge trim ASAP', '{"bonusCents":1000,"bonusWindowMinutes":180}')::text);
+select t.ok((public.get_job(t.get('bj1'))->>'bonusCents')::int = 1000 and (public.get_job(t.get('bj1'))->>'bonusWindowMinutes')::int = 180, 'job shows the bonus and time limit');
+select t.set('bj2', t.bonus_job('Hedge trim ASAP two', '{"bonusCents":1000,"bonusWindowMinutes":180}')::text);
+select t.set('bj3', t.bonus_job('Hedge trim ASAP three', '{"bonusCents":1000,"bonusWindowMinutes":180}')::text);
+select t.set('bj4', t.bonus_job('Hedge trim ASAP four', '{"bonusCents":1000,"bonusWindowMinutes":180}')::text);
+select t.set('bj5', t.bonus_job('Hedge trim negotiable', '{"pricing":"negotiable","bonusCents":2000,"bonusWindowMinutes":180}')::text);
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.set('ba1', public.apply_to_job(t.get('bj1'), null, null, 1)::text);
+select t.set('ba2', public.apply_to_job(t.get('bj2'), null, null, 1)::text);
+select t.set('ba3', public.apply_to_job(t.get('bj3'), null, null, 1)::text);
+select t.set('ba4', public.apply_to_job(t.get('bj4'), null, null, 1)::text);
+select t.set('ba5', public.apply_to_job(t.get('bj5'), 2500, 'Smaller hedge than it looks.', 1)::text);
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+-- Checkout: both amounts secured, fee on the most payable.
+select t.set('bp1', public.start_checkout(t.get('ba1'), 'kb1')->>'id');
+select t.ok((public.start_checkout(t.get('ba1'), 'kb1')->>'bonusCents')::int = 1000, 'checkout secures the bonus separately');
+select t.ok((public.start_checkout(t.get('ba1'), 'kb1')->>'feeCents')::int = 400, 'fee is 8% of €40 + €10 bonus = €4.00');
+select t.ok((public.start_checkout(t.get('ba1'), 'kb1')->>'totalCents')::int = 5400, 'total secured is €54.00');
+select t.set('bb1', public.confirm_payment(t.get('bp1'), 'succeed')->>'bookingId');
+select t.ok(public.get_booking(t.get('bb1'))->>'bonusStatus' = 'pending', 'bonus is pending after booking');
+select t.ok((public.get_booking(t.get('bb1'))->>'bonusFeeCents')::int = 80, 'bonus share of the fee is €0.80');
+select t.ok((public.get_booking(t.get('bb1'))->>'amountCents')::int = 4000, 'standard payment is unchanged');
+select t.ok((public.get_booking(t.get('bb1'))->>'bonusDeadline')::timestamptz between now() + interval '179 minutes' and now() + interval '181 minutes', 'deadline is 3 hours after the booking');
+select t.fails($$select public.start_checkout(t.get('ba5'), 'kb5')$$, 'more than half the agreed payment', 'bonus may not exceed half an agreed lower payment');
+-- Earned: completion requested on time, customer confirms late.
+select public.request_start(t.get('bb1'));
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select public.confirm_start(t.get('bb1'));
+select public.request_completion(t.get('bb1'), 'Done.', null, null, null);
+select t.ok(public.get_booking(t.get('bb1'))->>'bonusStatus' = 'earned', 'bonus earned when completion is requested in time');
+reset role;
+update public.bookings set bonus_deadline = now() - interval '2 hours' where id = (select v::uuid from t.vars where k = 'bb1');
+select public.run_due_tasks();
+set role authenticated;
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select public.complete_job(t.get('bb1'));
+select t.ok(public.get_booking(t.get('bb1'))->>'bonusStatus' = 'released', 'a slow confirmation does not cost the worker the bonus');
+select t.ok((public.get_booking(t.get('bb1'))->'payout'->>'releasedCents')::int = 5000, 'payment and bonus released together');
+-- Missed: time limit passes, worker disputes, admin pays.
+select t.set('bb2', public.confirm_payment((public.start_checkout(t.get('ba2'), 'kb2')->>'id')::uuid, 'succeed')->>'bookingId');
+select public.request_start(t.get('bb2'));
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select public.confirm_start(t.get('bb2'));
+reset role;
+update public.bookings set bonus_deadline = now() - interval '1 minute' where id = (select v::uuid from t.vars where k = 'bb2');
+select public.run_due_tasks();
+set role authenticated;
+select t.ok(public.get_booking(t.get('bb2'))->>'bonusStatus' = 'missed', 'bonus missed once the time limit passes');
+select public.request_completion(t.get('bb2'), 'Done.', null, null, null);
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select public.complete_job(t.get('bb2'));
+select t.ok((public.get_booking(t.get('bb2'))->'payout'->>'releasedCents')::int = 4000, 'standard payment still released in full');
+select t.ok(public.get_booking(t.get('bb2'))->>'bonusRefundAt' is not null, 'withheld bonus is held before the refund');
+select t.fails($$select public.dispute_bonus(t.get('bb2'), 'I want it back please')$$, 'only the worker', 'customer cannot dispute the bonus');
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.fails($$select public.dispute_bonus(t.get('bb2'), 'short')$$, 'at least 10', 'bonus dispute needs a reason');
+select public.dispute_bonus(t.get('bb2'), 'The customer was not home when I arrived.');
+select t.ok(public.get_booking(t.get('bb2'))->>'bonusStatus' = 'disputed', 'worker disputes the withheld bonus');
+select t.fails($$select public.admin_resolve_bonus(t.get('bb2'), 'pay', 'ok')$$, 'founder', 'only the admin decides bonus disputes');
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.ok(exists (select 1 from jsonb_array_elements(public.admin_overview()->'bookings') x where x->>'id' = t.get('bb2')::text and x->>'bonusStatus' = 'disputed'), 'admin sees the bonus dispute');
+select public.admin_resolve_bonus(t.get('bb2'), 'pay', 'Delay was caused by the customer.');
+select t.ok(public.get_booking(t.get('bb2'))->>'bonusStatus' = 'released' and (public.get_booking(t.get('bb2'))->'payout'->>'releasedCents')::int = 5000, 'admin pays the disputed bonus');
+select t.fails($$select public.admin_resolve_bonus(t.get('bb2'), 'refund', 'Changed my mind.')$$, 'isn’t under dispute', 'a decided bonus cannot be decided again');
+-- Missed and not disputed: refunded after the hold.
+select t.set('bb3', public.confirm_payment((public.start_checkout(t.get('ba3'), 'kb3')->>'id')::uuid, 'succeed')->>'bookingId');
+select public.request_start(t.get('bb3'));
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select public.confirm_start(t.get('bb3'));
+reset role;
+update public.bookings set bonus_deadline = now() - interval '1 minute' where id = (select v::uuid from t.vars where k = 'bb3');
+set role authenticated;
+select public.request_completion(t.get('bb3'), 'Done.', null, null, null);
+select t.ok(public.get_booking(t.get('bb3'))->>'bonusStatus' = 'missed', 'late completion request misses the bonus');
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select public.complete_job(t.get('bb3'));
+reset role;
+update public.bookings set bonus_refund_at = now() - interval '1 minute' where id = (select v::uuid from t.vars where k = 'bb3');
+select public.run_due_tasks();
+set role authenticated;
+select t.ok(public.get_booking(t.get('bb3'))->>'bonusStatus' = 'refunded', 'unearned bonus refunded after the hold');
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.fails($$select public.dispute_bonus(t.get('bb3'), 'Please pay the bonus.')$$, 'no withheld bonus', 'cannot dispute after the refund');
+-- Cancelling refunds the bonus with the payment.
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.set('bb4', public.confirm_payment((public.start_checkout(t.get('ba4'), 'kb4')->>'id')::uuid, 'succeed')->>'bookingId');
+select public.cancel_booking(t.get('bb4'), 'Plans changed');
+select t.ok(public.get_booking(t.get('bb4'))->>'bonusStatus' = 'refunded', 'cancelling refunds the bonus');
+-- Existing jobs without a bonus are unaffected.
+select t.ok(public.get_booking(t.get('sbook'))->>'bonusStatus' = 'none' and (public.get_booking(t.get('sbook'))->>'bonusCents')::int = 0, 'bookings without a bonus show none');
+
 -- ── Blocking and account deletion
 select t.as_user('b0000000-0000-4000-8000-00000000000b');
 select public.block_user('c0000000-0000-4000-8000-00000000000c');

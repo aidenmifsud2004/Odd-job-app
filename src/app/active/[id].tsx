@@ -1,10 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { BonusStatusLine } from '../../components/BonusInfo';
 import { PersonRow } from '../../components/PersonRow';
 import { Badge, Button, Card, ErrorState, Header, Icon, InfoRow, Loading, Notice, Screen, Text, useFeedback } from '../../components/ui';
 import { jobDurationLong } from '../../domain/duration';
-import { countdown, dateTime, elapsedWords, euro, stopwatch } from '../../domain/format';
+import { countdown, dateTime, elapsedWords, euro, stopwatch, time24 } from '../../domain/format';
 import { BOOKING_STATUS_LABEL } from '../../domain/status';
 import { useNow } from '../../hooks/useNow';
 import { backend } from '../../services/backend';
@@ -76,7 +77,7 @@ export default function ActiveJob() {
     if (isCustomer) {
       const ok = await fb.confirm({
         title: 'Is the job done to your satisfaction?',
-        message: `Confirming releases ${euro(b.amountCents)} to ${b.worker.name} (simulated). This can’t be undone.`,
+        message: `Confirming releases ${euro(b.amountCents)}${b.bonusStatus === 'earned' || b.bonusStatus === 'pending' ? ` plus the ${euro(b.bonusCents)} ASAP bonus` : ''} to ${b.worker.name} (simulated). This can’t be undone.`,
         confirmLabel: 'Yes, job complete',
       });
       if (ok) run('complete', () => backend.completeJob(b.id), 'Job complete — payment released', () => router.replace(`/booking/${b.id}`));
@@ -111,6 +112,24 @@ export default function ActiveJob() {
         <Text style={styles.clockText} testID="active-elapsed">{paused ? '—' : stopwatch(clockMs)}</Text>
         {b.startedAt ? <Text variant="caption">{`Started ${dateTime(b.startedAt)}`}</Text> : null}
       </View>
+
+      {b.bonusCents && b.bonusStatus !== 'none' ? (
+        <Card style={{ marginBottom: spacing.lg, gap: spacing.xs }} testID="active-bonus">
+          {b.bonusStatus === 'pending' && b.bonusDeadline && Date.parse(b.bonusDeadline) > now.getTime() ? (
+            <>
+              <Text variant="caption">{`ASAP bonus · ${euro(b.bonusCents)}`}</Text>
+              <Text variant="heading" testID="active-bonus-left">{`${stopwatch(Date.parse(b.bonusDeadline) - now.getTime())} left`}</Text>
+              <Text variant="caption" color={colors.text}>
+                {isCustomer
+                  ? `Paid if ${first} requests completion by ${time24(b.bonusDeadline)}. Your confirmation time doesn’t affect it.`
+                  : `Request completion by ${time24(b.bonusDeadline)} to earn it. Only the time you send the completion request counts — not when the customer confirms.`}
+              </Text>
+            </>
+          ) : (
+            <BonusStatusLine b={b} isCustomer={isCustomer} now={now} />
+          )}
+        </Card>
+      ) : null}
 
       {waiting && b.autoReleaseAt ? (
         <Notice tone="warning" icon="timer-outline" style={{ marginBottom: spacing.lg }}>

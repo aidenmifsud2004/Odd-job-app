@@ -64,6 +64,17 @@ export default function Admin() {
     run(() => backend.adminReviewDispute(id, action, note, amended), 'Decision recorded');
   };
 
+  const decideBonus = async (id: string, outcome: 'pay' | 'refund') => {
+    const note = await fb.prompt({
+      title: outcome === 'pay' ? 'Pay the bonus to the worker?' : 'Refund the bonus to the customer?',
+      message: 'Your note is shown to both people and kept in the audit log. All amounts are simulated.',
+      confirmLabel: outcome === 'pay' ? 'Pay bonus' : 'Refund bonus',
+      input: { label: 'Note', minLength: 3 },
+    });
+    if (!note) return;
+    run(() => backend.adminResolveBonus(id, outcome, note), 'Bonus decision recorded');
+  };
+
   return (
     <Screen header={<Header title="Founder admin" />}>
       <SegmentedControl options={[{ value: 'overview', label: 'Overview' }, { value: 'jobs', label: 'Jobs' }, { value: 'disputes', label: `Disputes` }, { value: 'settings', label: 'Settings' }]} value={tab} onChange={setTab} />
@@ -180,6 +191,21 @@ export default function Admin() {
       ) : null}
 
       {tab === 'disputes' ? (
+        <>
+        <Section title="Bonus disputes">
+          {data.bookings.filter((b) => b.bonusStatus === 'disputed').length ? data.bookings.filter((b) => b.bonusStatus === 'disputed').map((b) => (
+            <Card key={b.id} style={{ gap: spacing.sm }} testID="admin-bonus-dispute">
+              <Text variant="bodyStrong">{b.jobTitle}</Text>
+              <Text variant="caption">{`${b.workerName} disputes the withheld ${euro(b.bonusCents)} ASAP bonus from ${b.customerName}.`}</Text>
+              <Text variant="caption">{`Deadline ${b.bonusDeadline ? dateTime(b.bonusDeadline) : '—'} · completion requested ${b.completionRequestedAt ? dateTime(b.completionRequestedAt) : '—'}`}</Text>
+              {b.bonusDisputeReason ? <Text variant="body">{`“${b.bonusDisputeReason}”`}</Text> : null}
+              <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
+                <Button title="Pay bonus" size="sm" variant="outline" onPress={() => decideBonus(b.id, 'pay')} testID="admin-bonus-pay" />
+                <Button title="Refund bonus" size="sm" variant="outline" onPress={() => decideBonus(b.id, 'refund')} testID="admin-bonus-refund" />
+              </View>
+            </Card>
+          )) : <Text variant="caption">No bonus disputes.</Text>}
+        </Section>
         <Section title="Review disputes">
           {data.reviewDisputes.length ? data.reviewDisputes.map((d) => (
             <Card key={d.id} style={{ gap: spacing.sm }}>
@@ -202,6 +228,7 @@ export default function Admin() {
             </Card>
           )) : <Text variant="caption">No review disputes.</Text>}
         </Section>
+        </>
       ) : null}
 
       {tab === 'settings' ? (

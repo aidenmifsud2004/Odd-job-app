@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { BonusInfo } from '../../components/BonusInfo';
 import { Button, Card, ErrorState, Header, Icon, Input, KeyValue, Loading, Notice, Screen, Text, useFeedback } from '../../components/ui';
 import { euro } from '../../domain/format';
 import { jobDurationLong } from '../../domain/duration';
@@ -80,6 +81,7 @@ export default function ApplyScreen() {
         <KeyValue label="Estimated duration" value={jobDurationLong(job)} muted />
         {job.endAt ? <KeyValue label="Dates" value={scheduleText(job)} muted /> : null}
       </Card>
+      {job.bonusCents && job.bonusWindowMinutes ? <BonusInfo priceCents={job.priceCents} bonusCents={job.bonusCents} windowMinutes={job.bonusWindowMinutes} viewer="worker" style={{ marginTop: spacing.lg }} /> : null}
 
       {negotiable ? (
         <View style={{ gap: spacing.sm, marginTop: spacing.xl }}>

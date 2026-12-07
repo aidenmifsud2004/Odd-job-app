@@ -51,6 +51,8 @@ export interface JobEditPatch {
   endAt?: string | null;
   dailyMinutes?: number | null;
   scheduleNotes?: string | null;
+  bonusCents?: number | null;
+  bonusWindowMinutes?: number | null;
   scheduleType?: 'asap' | 'scheduled' | 'flexible';
   scheduledAt?: string | null;
   deadline?: string | null;
@@ -88,6 +90,8 @@ export interface DemoJobSeed {
   scheduledAt: string | null;
   deadline: string | null;
   customerId: ID; // a demo profile id
+  bonusCents?: number | null;
+  bonusWindowMinutes?: number | null;
   /** Up to 3 bundled demo photos ('demo://stock/<name>'). */
   photos: string[];
 }
@@ -165,6 +169,8 @@ export interface Backend {
   endSession(bookingId: ID): Promise<void>;
   resumeSession(bookingId: ID): Promise<void>;
   /** Dispute a published review you received. One dispute per review. */
+  /** Worker disputes a withheld ASAP bonus (within the 48-hour hold). */
+  disputeBonus(bookingId: ID, reason: string): Promise<void>;
   disputeReview(reviewId: ID, input: { reason: string; explanation: string; evidence: AttachmentInput | null }): Promise<void>;
 
   // Messaging
@@ -213,6 +219,7 @@ export interface Backend {
   /** start = mark Under review; keep (dispute rejected), amend (new text) or remove the review. */
   adminReviewDispute(disputeId: ID, action: 'start' | 'keep' | 'amend' | 'remove', note: string, amendedBody: string | null): Promise<void>;
   adminCloseReport(reportId: ID, note: string): Promise<void>;
+  adminResolveBonus(bookingId: ID, outcome: 'pay' | 'refund', note: string): Promise<void>;
 
   /** Subscribe to changes that affect the current user (realtime or polling). */
   subscribe(cb: () => void): () => void;

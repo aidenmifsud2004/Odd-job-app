@@ -9,6 +9,8 @@ import { filterApplicants, sortApplicants } from '../src/domain/applicants';
 import { durationKindOf, jobDurationText, workingDays } from '../src/domain/duration';
 import { duration } from '../src/domain/format';
 import { FAQ } from '../src/content/faq';
+import { bonusProblem, maxBonusCents } from '../src/domain/bonus';
+import { buildDemoJobSeeds } from '../src/services/demo/simulator';
 import type { JobDraftInput } from '../src/domain/types';
 
 let now = new Date('2026-12-07T09:00:00Z').getTime();
@@ -58,6 +60,8 @@ const draft = (over: Partial<JobDraftInput> = {}): JobDraftInput => ({
   scheduleNotes: null,
   priceCents: 6000,
   pricing: 'fixed',
+  bonusCents: null,
+  bonusWindowMinutes: null,
   step: 5,
   ...over,
 });
@@ -282,6 +286,87 @@ async function main() {
   ok(convSafe.hasOpenIssue, 'an open safety report keeps the chat in Active');
   e.adminCloseReport(A, safetyReport.id, 'Spoke to both people.');
   ok(e.adminOverview(A).reports.find((r) => r.id === safetyReport.id)!.status === 'closed', 'the admin can close a report');
+
+  // ── Phase 4: ASAP completion bonus (simulated)
+  const bonus = { bonusCents: 1000, bonusWindowMinutes: 180 };
+  throws(() => e.publishDraft(A, e.saveDraft(A, draft({ title: 'Bonus scheduled', scheduleType: 'scheduled', scheduledAt: iso(now + 3 * DAY * 1000), ...bonus }))), 'a bonus is only allowed on ASAP jobs', /only be added to ASAP/);
+  throws(() => e.publishDraft(A, e.saveDraft(A, draft({ title: 'Bonus moving', categoryId: 'moving', ...bonus }))), 'no speed bonus on moving and lifting', /moving and lifting/);
+  throws(() => e.publishDraft(A, e.saveDraft(A, draft({ title: 'Bonus too big', bonusCents: 3500, bonusWindowMinutes: 180 }))), 'the bonus can be at most half the payment', /at most half/);
+  throws(() => e.publishDraft(A, e.saveDraft(A, draft({ title: 'Bonus short', bonusCents: 1000, bonusWindowMinutes: 60 }))), 'the time limit covers the estimated duration', /at least as long/);
+  ok(maxBonusCents(6000) === 3000 && maxBonusCents(100000) === 10000 && maxBonusCents(1050) === 500, 'maximum bonus is half the payment, rounded down to 50c, at most €100');
+  ok(bonusProblem({ scheduleType: 'asap', categoryId: 'gardening', priceCents: 6000, durationMinutes: 120, bonusCents: null, bonusWindowMinutes: null }) === null, 'no bonus is always fine');
+  const bj = () => e.publishDraft(A, e.saveDraft(A, draft({ title: 'Hedge trim ASAP', ...bonus })));
+  const jb1 = bj();
+  ok(e.getJob(B, jb1).bonusCents === 1000 && e.getJob(B, jb1).bonusWindowMinutes === 180, 'workers see the bonus and time limit before applying');
+  const appB1 = e.applyToJob(B, { jobId: jb1, amountCents: null, message: null, termsVersion: 1 });
+  const payB1 = e.startCheckout(A, appB1, 'k-bonus1');
+  ok(payB1.bonusCents === 1000 && payB1.feeCents === 560 && payB1.totalCents === 7560, 'checkout secures both amounts; fee is 8% of €60 + €10');
+  const bb1 = e.confirmPayment(A, payB1.id, 'succeed').bookingId!;
+  const vb1 = e.getBooking(A, bb1);
+  ok(vb1.bonusStatus === 'pending' && vb1.amountCents === 6000 && vb1.bonusFeeCents === 80, 'booking keeps the guaranteed payment separate from the pending bonus');
+  ok(Date.parse(vb1.bonusDeadline!) === now + 180 * 60000, 'the time limit starts when the booking is confirmed');
+  e.requestStart(B, bb1);
+  e.confirmStart(A, bb1);
+  advance(150 * 60);
+  e.requestCompletion(B, bb1, 'Done', null);
+  ok(e.getBooking(A, bb1).bonusStatus === 'earned', 'completion requested in time earns the bonus');
+  advance(10 * 3600); // the customer is slow to confirm
+  e.tick();
+  e.completeJob(A, bb1);
+  const doneB1 = e.getBooking(B, bb1);
+  ok(doneB1.bonusStatus === 'released' && doneB1.payout.releasedCents === 7000, 'a slow confirmation never costs the worker the bonus');
+
+  // Missed: the time limit passes; standard payment unaffected; worker disputes; admin pays.
+  const bb2 = book(A, B, bj(), 'k-bonus2');
+  e.requestStart(B, bb2);
+  e.confirmStart(A, bb2);
+  advance(181 * 60);
+  e.tick();
+  ok(e.getBooking(B, bb2).bonusStatus === 'missed', 'the bonus is missed once the time limit passes');
+  e.requestCompletion(B, bb2, 'Done', null);
+  e.completeJob(A, bb2);
+  const doneB2 = e.getBooking(B, bb2);
+  ok(doneB2.payout.releasedCents === 6000 && doneB2.bonusRefundAt !== null, 'the standard payment is still released in full; the bonus is held');
+  throws(() => e.disputeBonus(A, bb2, 'Please give it back now'), 'only the worker can dispute a withheld bonus', /Only the worker/);
+  throws(() => e.disputeBonus(B, bb2, 'short'), 'a bonus dispute needs a reason', /at least 10/);
+  e.disputeBonus(B, bb2, 'The customer was not home when I arrived.');
+  ok(e.getBooking(A, bb2).bonusStatus === 'disputed', 'the worker disputes the withheld bonus');
+  advance(3 * DAY);
+  e.tick();
+  ok(e.getBooking(A, bb2).bonusStatus === 'disputed', 'a disputed bonus is not refunded automatically');
+  throws(() => e.adminResolveBonus(B, bb2, 'pay', 'ok'), 'only the admin decides bonus disputes');
+  ok(e.adminOverview(A).bookings.some((x) => x.id === bb2 && x.bonusStatus === 'disputed'), 'the admin sees the bonus dispute');
+  e.adminResolveBonus(A, bb2, 'pay', 'Delay was caused by the customer.');
+  ok(e.getBooking(B, bb2).bonusStatus === 'released' && e.getBooking(B, bb2).payout.releasedCents === 7000, 'the admin pays the disputed bonus');
+
+  // Missed and not disputed: refunded after the 48-hour hold.
+  const bb3 = book(A, B, bj(), 'k-bonus3');
+  e.requestStart(B, bb3);
+  e.confirmStart(A, bb3);
+  advance(200 * 60);
+  e.requestCompletion(B, bb3, 'Done', null);
+  ok(e.getBooking(A, bb3).bonusStatus === 'missed', 'a late completion request misses the bonus');
+  e.completeJob(A, bb3);
+  advance(49 * 3600);
+  e.tick();
+  ok(e.getBooking(A, bb3).bonusStatus === 'refunded', 'an unearned bonus is refunded after 48 hours');
+  throws(() => e.disputeBonus(B, bb3, 'Please pay the bonus.'), 'a refunded bonus cannot be disputed', /no withheld bonus/);
+
+  // Cancelling refunds the bonus with the payment; jobs without a bonus are unaffected.
+  const bb4 = book(A, B, bj(), 'k-bonus4');
+  e.cancelBooking(A, bb4, 'Plans changed');
+  ok(e.getBooking(A, bb4).bonusStatus === 'refunded', 'cancelling refunds the bonus');
+  ok(e.getBooking(A, bS).bonusStatus === 'none' && e.getBooking(A, bS).bonusCents === 0, 'bookings without a bonus show none');
+
+  // Negotiated lower payment: the bonus may not exceed half of it.
+  const jNeg = e.publishDraft(A, e.saveDraft(A, draft({ title: 'Hedge trim negotiable', pricing: 'negotiable', bonusCents: 2500, bonusWindowMinutes: 180 })));
+  const appNeg = e.applyToJob(B, { jobId: jNeg, amountCents: 3000, message: 'Smaller hedge than it looks.', termsVersion: 1 });
+  throws(() => e.startCheckout(A, appNeg, 'k-neg'), 'the bonus may not exceed half an agreed lower payment', /more than half/);
+
+  // Demo jobs: bonuses only where allowed.
+  const demoSeeds = Array.from({ length: 40 }, () => buildDemoJobSeeds(new Date(now))).flat();
+  const withBonus = demoSeeds.filter((sd) => sd.bonusCents != null);
+  ok(withBonus.length > 0 && withBonus.every((sd) => bonusProblem({ ...sd, bonusCents: sd.bonusCents ?? null, bonusWindowMinutes: sd.bonusWindowMinutes ?? null }) === null), 'some demo jobs carry a valid bonus, never on moving or scheduled jobs');
 
   // ── Help centre content
   ok(FAQ.length === 7 && FAQ.every((c) => c.items.length >= 3), 'help centre has all seven categories with questions');

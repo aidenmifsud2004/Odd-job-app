@@ -220,6 +220,7 @@ export class SupabaseBackend implements Backend {
   }
   async cancelBooking(id: ID, reason: string) { await this.rpc('cancel_booking', { p_id: id, p_reason: reason }); }
   async submitReview(id: ID, rating: number, body: string | null, tags: string[]) { await this.rpc('submit_review', { p_id: id, p_rating: rating, p_body: body, p_tags: tags }); }
+  async disputeBonus(id: ID, reason: string) { await this.rpc('dispute_bonus', { p_id: id, p_reason: reason }); }
   async requestStart(id: ID) { await this.rpc('request_start', { p_id: id }); }
   async confirmStart(id: ID) { await this.rpc('confirm_start', { p_id: id }); }
   async endSession(id: ID) { await this.rpc('end_session', { p_id: id }); }
@@ -286,6 +287,7 @@ export class SupabaseBackend implements Backend {
     await this.rpc('admin_review_dispute', { p_id: id, p_action: action, p_note: note, p_amended_body: amendedBody });
   }
   async adminCloseReport(id: ID, note: string) { await this.rpc('admin_close_report', { p_id: id, p_note: note }); }
+  async adminResolveBonus(id: ID, outcome: 'pay' | 'refund', note: string) { await this.rpc('admin_resolve_bonus', { p_id: id, p_outcome: outcome, p_note: note }); }
 
   // ───────────── Live updates ─────────────
   subscribe(cb: () => void) {

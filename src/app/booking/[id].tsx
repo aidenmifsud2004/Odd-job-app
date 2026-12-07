@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { BonusStatusLine } from '../../components/BonusInfo';
 import { PersonRow } from '../../components/PersonRow';
 import { Badge, Button, Card, ErrorState, Header, InfoRow, KeyValue, Loading, Notice, Screen, Section, Stars, Text, useFeedback } from '../../components/ui';
 import { countdown, dateTime, euro } from '../../domain/format';
@@ -105,6 +106,17 @@ export default function BookingScreen() {
     if (reason) run('cancel', () => backend.cancelBooking(b.id, reason), 'Booking cancelled');
   };
 
+  const disputeBonus = async () => {
+    const reason = await fb.prompt({
+      title: 'Dispute the withheld bonus?',
+      message: 'Tell us why the bonus should be paid, for example if you asked for completion in time or the delay wasn’t your fault. The bonus stays secured while Odd Job reviews it (simulated).',
+      confirmLabel: 'Send dispute',
+      cancelLabel: 'Not now',
+      input: { label: 'Reason', placeholder: 'At least 10 characters' },
+    });
+    if (reason) run('bonus', () => backend.disputeBonus(b.id, reason), 'Bonus dispute sent');
+  };
+
   return (
     <Screen header={<Header title="Booking" subtitle={b.job.title} />}>
       <View style={{ gap: spacing.sm }}>
@@ -178,15 +190,25 @@ export default function BookingScreen() {
         <Card style={{ gap: 2 }}>
           {isCustomer ? (
             <>
-              <KeyValue label="Job payment" value={euro(b.amountCents)} />
+              <KeyValue label="Job payment (guaranteed)" value={euro(b.amountCents)} />
+              {b.bonusCents ? <KeyValue label="ASAP bonus (conditional)" value={euro(b.bonusCents)} /> : null}
               <KeyValue label="Booking fee" value={euro(b.feeCents)} muted />
               <KeyValue label="Total paid (simulated)" value={euro(b.totalCents)} strong />
             </>
           ) : (
-            <KeyValue label="Your payment" value={euro(b.amountCents)} strong />
+            <>
+              <KeyValue label="Your payment (guaranteed)" value={euro(b.amountCents)} strong />
+              {b.bonusCents ? <KeyValue label="ASAP bonus (conditional)" value={`+${euro(b.bonusCents)}`} /> : null}
+            </>
           )}
           <View style={{ height: 1, backgroundColor: colors.border, marginVertical: spacing.sm }} />
           <PaymentLine b={b} isCustomer={isCustomer} />
+          {b.bonusCents ? (
+            <>
+              <View style={{ height: 1, backgroundColor: colors.border, marginVertical: spacing.sm }} />
+              <BonusStatusLine b={b} isCustomer={isCustomer} now={now} onDispute={disputeBonus} />
+            </>
+          ) : null}
           <Text variant="caption" style={{ marginTop: spacing.xs }}>{`Booked ${dateTime(b.createdAt)}`}</Text>
         </Card>
       </Section>

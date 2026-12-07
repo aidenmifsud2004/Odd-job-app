@@ -29,6 +29,7 @@ export const JobCard = memo(function JobCard({ job, categories, onPress, footer,
     job.endAt ? 'multi-day job, one total payment' : null,
     categoryName(categories, job.categoryId),
     job.scheduleType === 'asap' ? 'needed as soon as possible' : null,
+    job.bonusCents ? `plus ${euro(job.bonusCents)} bonus if completed quickly` : null,
     job.isDemo ? 'demo listing' : null,
   ]
     .filter(Boolean)
@@ -37,6 +38,7 @@ export const JobCard = memo(function JobCard({ job, categories, onPress, footer,
     <View style={STACKED ? styles.priceRow : styles.priceCol}>
       <Text style={styles.price}>{euro(job.priceCents, { compact: true })}</Text>
       <Text style={[styles.pricing, job.pricing === 'negotiable' && { color: colors.primaryDark }]}>{job.endAt ? (job.pricing === 'fixed' ? 'Total · fixed' : 'Total · negotiable') : job.pricing === 'fixed' ? 'Fixed' : 'Negotiable'}</Text>
+      {job.bonusCents ? <Text style={[styles.pricing, { color: colors.primaryDark }]} testID="card-bonus">{`+${euro(job.bonusCents, { compact: true })} bonus`}</Text> : null}
     </View>
   );
   return (

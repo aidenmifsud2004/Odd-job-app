@@ -12,6 +12,7 @@ import { DEFAULT_CATEGORIES } from '../../../domain/categories';
 import { DEFAULT_SETTINGS, MAX_JOB_CENTS, bookingFeeCents } from '../../../domain/pricing';
 import { euro } from '../../../domain/format';
 import { LOCALITY_NAMES } from '../../../domain/localities';
+import { bonusProblem, maxBonusCents } from '../../../domain/bonus';
 import { DAILY_MAX_MINUTES, DAILY_MIN_MINUTES, MULTI_DAY_MAX_DAYS, multiDayProblem, workingDays } from '../../../domain/duration';
 import type {
   AdminOverview,
@@ -355,6 +356,8 @@ export class LocalEngine {
       endAt: j.endAt,
       dailyMinutes: j.dailyMinutes,
       scheduleNotes: j.scheduleNotes,
+      bonusCents: j.bonusCents,
+      bonusWindowMinutes: j.bonusWindowMinutes,
       mode: j.mode ?? 'in_person',
       locality: j.mode === 'remote' ? null : j.locality,
       scheduleType: j.scheduleType ?? 'flexible',
@@ -400,6 +403,13 @@ export class LocalEngine {
       startedAt: b.startedAt,
       sessionStartedAt: b.sessionStartedAt,
       sessionsCompleted: b.sessionsCompleted,
+      bonusCents: b.bonusCents,
+      bonusFeeCents: b.bonusFeeCents,
+      bonusDeadline: b.bonusDeadline,
+      bonusStatus: b.bonusStatus,
+      bonusRefundAt: b.bonusRefundAt,
+      bonusDisputeReason: b.bonusDisputeReason,
+      bonusNote: b.bonusNote,
       completionRequestedAt: b.completionRequestedAt,
       autoReleaseAt: b.autoReleaseAt,
       completedAt: b.completedAt,
@@ -565,6 +575,8 @@ export class LocalEngine {
         endAt: null,
         dailyMinutes: null,
         scheduleNotes: null,
+        bonusCents: null,
+        bonusWindowMinutes: null,
         priceCents: null,
         pricing: null,
         status: 'draft',
@@ -597,6 +609,8 @@ export class LocalEngine {
     normaliseMultiDay(j);
     j.priceCents = d.priceCents;
     j.pricing = d.pricing;
+    j.bonusCents = d.bonusCents ?? null;
+    j.bonusWindowMinutes = d.bonusCents != null ? d.bonusWindowMinutes ?? null : null;
     j.draftStep = Math.min(Math.max(d.step, 1), 5);
     j.updatedAt = now;
     this.changed();
@@ -622,6 +636,8 @@ export class LocalEngine {
       endAt: j.endAt,
       dailyMinutes: j.dailyMinutes,
       scheduleNotes: j.scheduleNotes,
+      bonusCents: j.bonusCents,
+      bonusWindowMinutes: j.bonusWindowMinutes,
       priceCents: j.priceCents,
       pricing: j.pricing,
       step: j.draftStep,
@@ -643,7 +659,7 @@ export class LocalEngine {
   }
 
   /** Validates a complete listing. Same rules as the Postgres `validate_job` function. */
-  validateListing(j: Pick<JobRow, 'title' | 'categoryId' | 'description' | 'mode' | 'locality' | 'address' | 'scheduleType' | 'scheduledAt' | 'deadline' | 'durationMinutes' | 'priceCents' | 'pricing'> & Partial<Pick<JobRow, 'endAt' | 'dailyMinutes'>>) {
+  validateListing(j: Pick<JobRow, 'title' | 'categoryId' | 'description' | 'mode' | 'locality' | 'address' | 'scheduleType' | 'scheduledAt' | 'deadline' | 'durationMinutes' | 'priceCents' | 'pricing'> & Partial<Pick<JobRow, 'endAt' | 'dailyMinutes' | 'bonusCents' | 'bonusWindowMinutes'>>) {
     if (!j.title || j.title.trim().length < 4) fail('Please give your job a short title (at least 4 characters).');
     const cat = this.db.categories.find((c) => c.id === j.categoryId);
     if (!cat || !cat.enabled) fail('Please choose a category.');
@@ -671,6 +687,8 @@ export class LocalEngine {
     if (j.priceCents == null || !Number.isInteger(j.priceCents) || j.priceCents < this.s.minJobCents)
       fail(`The minimum payment is ${euro(this.s.minJobCents, { compact: true })}.`);
     if (j.priceCents! > MAX_JOB_CENTS) fail('That amount is too high for the beta.');
+    const bp = bonusProblem({ ...j, endAt: j.endAt ?? null, bonusCents: j.bonusCents ?? null, bonusWindowMinutes: j.bonusWindowMinutes ?? null });
+    if (bp) fail(bp);
   }
 
   publishDraft(uid: ID, id: ID): ID {
@@ -705,10 +723,11 @@ export class LocalEngine {
       next.address = null;
     }
     if (!next.endAt) next.dailyMinutes = null;
+    if (next.bonusCents == null) next.bonusWindowMinutes = null;
     next.scheduleNotes = next.scheduleNotes?.trim().slice(0, 200) || null;
     normaliseMultiDay(next);
     this.validateListing(next);
-    const material: (keyof JobEditPatch)[] = ['priceCents', 'pricing', 'durationMinutes', 'endAt', 'dailyMinutes', 'scheduleNotes', 'scheduleType', 'scheduledAt', 'deadline', 'locality', 'address', 'description', 'categoryId', 'title'];
+    const material: (keyof JobEditPatch)[] = ['bonusCents', 'bonusWindowMinutes', 'priceCents', 'pricing', 'durationMinutes', 'endAt', 'dailyMinutes', 'scheduleNotes', 'scheduleType', 'scheduledAt', 'deadline', 'locality', 'address', 'description', 'categoryId', 'title'];
     const changedMaterial = material.some((k) => (next as unknown as Record<string, unknown>)[k] !== (j as unknown as Record<string, unknown>)[k]);
     Object.assign(j, next, { updatedAt: this.nowIso() });
     if (changedMaterial) {
@@ -954,7 +973,10 @@ export class LocalEngine {
     if (j.status !== 'open' || this.activeBookingForJob(j.id)) fail('This job has already been booked.', 'already_booked');
     if (a.status !== 'pending' || a.awaiting !== 'customer') fail('This applicant can’t be booked right now.');
     if (a.termsVersion !== j.termsVersion) fail('The job changed after this person applied.');
-    const fee = bookingFeeCents(a.amountCents, this.s);
+    // The fee is based on the most the customer could pay (job payment + conditional bonus).
+    const bonus = j.bonusCents ?? 0;
+    if (bonus > maxBonusCents(a.amountCents)) fail('The bonus is more than half the agreed payment. Lower the bonus on the job, or agree a higher payment.');
+    const fee = bookingFeeCents(a.amountCents + bonus, this.s);
     const now = this.nowIso();
     const p = {
       id: uuid(),
@@ -963,8 +985,9 @@ export class LocalEngine {
       customerId: uid,
       workerId: a.workerId,
       amountCents: a.amountCents,
+      bonusCents: bonus,
       feeCents: fee,
-      totalCents: a.amountCents + fee,
+      totalCents: a.amountCents + bonus + fee,
       status: 'pending' as const,
       provider: 'simulated' as const,
       createdAt: now,
@@ -1006,7 +1029,7 @@ export class LocalEngine {
       this.changed();
       fail('This job has already been booked. You have not been charged.', 'already_booked');
     }
-    if (a.status !== 'pending' || a.awaiting !== 'customer' || a.amountCents !== p!.amountCents || a.termsVersion !== j.termsVersion) {
+    if (a.status !== 'pending' || a.awaiting !== 'customer' || a.amountCents !== p!.amountCents || (j.bonusCents ?? 0) !== p!.bonusCents || a.termsVersion !== j.termsVersion) {
       p!.status = 'failed';
       p!.updatedAt = now;
       this.changed();
@@ -1030,6 +1053,13 @@ export class LocalEngine {
       startedAt: null,
       sessionStartedAt: null,
       sessionsCompleted: 0,
+      bonusCents: p!.bonusCents,
+      bonusFeeCents: p!.bonusCents ? p!.feeCents - bookingFeeCents(p!.amountCents, this.s) : 0,
+      bonusDeadline: p!.bonusCents && j.bonusWindowMinutes ? new Date(this.clock().getTime() + j.bonusWindowMinutes * 60000).toISOString() : null,
+      bonusStatus: p!.bonusCents ? 'pending' : 'none',
+      bonusRefundAt: null,
+      bonusDisputeReason: null,
+      bonusNote: null,
       completionRequestedAt: null,
       autoReleaseAt: null,
       reminderSentAt: null,
@@ -1122,6 +1152,16 @@ export class LocalEngine {
     payout.status = 'released';
     payout.releasedCents = payout.amountCents;
     payout.updatedAt = now;
+    // ASAP bonus: decided by when the worker asked for completion (a slow confirmation never costs the worker the bonus).
+    this.decideBonus(b, b.completionRequestedAt ? Date.parse(b.completionRequestedAt) : this.clock().getTime());
+    let bonusLine = '';
+    if (b.bonusStatus === 'earned') {
+      payout.releasedCents += b.bonusCents;
+      b.bonusStatus = 'released';
+      bonusLine = ` plus the ${euro(b.bonusCents)} completion bonus`;
+    } else if (b.bonusStatus === 'missed') {
+      b.bonusRefundAt = new Date(this.clock().getTime() + this.s.completionWindowHours * 3600000).toISOString();
+    }
     b.status = 'completed';
     b.completedAt = now;
     b.autoReleaseAt = null;
@@ -1130,12 +1170,69 @@ export class LocalEngine {
     j.status = 'completed';
     j.updatedAt = now;
     const conv = this.convForBooking(b.id);
-    if (conv) this.systemMessage(conv.id, `Job completed. ${euro(b.amountCents)} has been released to the worker (simulated).`);
-    this.notify(b.workerId, 'payment_released', 'Payment released (simulated)', `${euro(b.amountCents)} for “${j.title}” has been released to you.`, `/booking/${b.id}`);
+    if (conv) this.systemMessage(conv.id, `Job completed. ${euro(b.amountCents)}${bonusLine} has been released to the worker (simulated).`);
+    this.notify(b.workerId, 'payment_released', 'Payment released (simulated)', `${euro(b.amountCents)}${bonusLine} for “${j.title}” has been released to you.`, `/booking/${b.id}`);
+    if (b.bonusStatus === 'missed' && conv)
+      this.systemMessage(conv.id, `The ${euro(b.bonusCents)} completion bonus wasn’t earned. It will be refunded to the customer (simulated) in ${this.s.completionWindowHours} hours unless the worker disputes it.`);
     this.notify(b.customerId, 'payment_released', 'Job complete', `“${j.title}” is complete. Payment has been released.`, `/booking/${b.id}`);
     this.notify(b.workerId, 'review_reminder', 'Leave a review', `How was working with ${this.profile(b.customerId).name}?`, `/review/${b.id}`);
     this.notify(b.customerId, 'review_reminder', 'Leave a review', `How did ${this.profile(b.workerId).name} do?`, `/review/${b.id}`);
     this.audit(actor, 'payout_released', 'booking', b.id, { reason });
+  }
+
+  /** Settles a pending ASAP bonus as earned or missed, using the time the work was finished. */
+  private decideBonus(b: BookingRow, finishedAt: number) {
+    if (b.bonusStatus !== 'pending') return;
+    b.bonusStatus = b.bonusDeadline && finishedAt <= Date.parse(b.bonusDeadline) ? 'earned' : 'missed';
+    this.audit(null, 'bonus_' + b.bonusStatus, 'booking', b.id);
+  }
+
+  private refundBonus(b: BookingRow) {
+    if (b.bonusStatus === 'none' || b.bonusStatus === 'released' || b.bonusStatus === 'refunded') return;
+    b.bonusStatus = 'refunded';
+    b.bonusRefundAt = null;
+  }
+
+  /** The worker disputes a bonus that was withheld (only during the 48-hour hold). */
+  disputeBonus(uid: ID, bookingId: ID, reason: string) {
+    const b = this.booking(bookingId);
+    if (b.workerId !== uid) fail('Only the worker can dispute a withheld bonus.', 'forbidden');
+    if (b.bonusStatus === 'disputed') fail('You have already disputed this bonus.', 'duplicate');
+    if (b.bonusStatus !== 'missed' || b.status !== 'completed' || !b.bonusRefundAt) fail('There is no withheld bonus to dispute on this booking.');
+    if (Date.parse(b.bonusRefundAt!) <= this.clock().getTime()) fail('The 48 hours to dispute this bonus have passed.');
+    if (reason.trim().length < 10) fail('Please explain briefly why the bonus should be paid (at least 10 characters).');
+    b.bonusStatus = 'disputed';
+    b.bonusDisputeReason = reason.trim().slice(0, 500);
+    b.bonusRefundAt = null;
+    const j = this.job(b.jobId);
+    const conv = this.convForBooking(b.id);
+    if (conv) this.systemMessage(conv.id, 'The worker has disputed the withheld completion bonus. Odd Job will review it; the bonus stays secured until then.');
+    this.notify(b.customerId, 'dispute', 'Bonus disputed', `${this.profile(uid).name} disputed the withheld bonus for “${j.title}”. It stays secured while Odd Job reviews it.`, `/booking/${b.id}`);
+    this.audit(uid, 'bonus_disputed', 'booking', b.id);
+    this.changed();
+  }
+
+  adminResolveBonus(uid: ID, bookingId: ID, outcome: 'pay' | 'refund', note: string) {
+    this.requireAdmin(uid);
+    const b = this.booking(bookingId);
+    if (b.bonusStatus !== 'disputed') fail('This bonus isn’t under dispute.');
+    if (outcome !== 'pay' && outcome !== 'refund') fail('Please choose pay or refund.');
+    if (note.trim().length < 3) fail('Please add a short note explaining the decision.');
+    const payout = this.db.payouts.find((p) => p.bookingId === b.id)!;
+    if (outcome === 'pay') {
+      payout.releasedCents += b.bonusCents;
+      payout.updatedAt = this.nowIso();
+      b.bonusStatus = 'released';
+    } else b.bonusStatus = 'refunded';
+    b.bonusNote = note.trim().slice(0, 500);
+    const j = this.job(b.jobId);
+    const msg = outcome === 'pay' ? `The ${euro(b.bonusCents)} completion bonus for “${j.title}” was paid to the worker (simulated).` : `The ${euro(b.bonusCents)} completion bonus for “${j.title}” was refunded to the customer (simulated).`;
+    this.notify(b.workerId, 'dispute', 'Bonus dispute decided', msg, `/booking/${b.id}`);
+    this.notify(b.customerId, 'dispute', 'Bonus dispute decided', msg, `/booking/${b.id}`);
+    const conv = this.convForBooking(b.id);
+    if (conv) this.systemMessage(conv.id, `Bonus dispute decided by Odd Job: ${outcome === 'pay' ? 'bonus paid to the worker' : 'bonus refunded to the customer'}.`);
+    this.audit(uid, 'bonus_resolved', 'booking', b.id, { outcome });
+    this.changed();
   }
 
   completeJob(uid: ID, bookingId: ID) {
@@ -1157,6 +1254,7 @@ export class LocalEngine {
     b.status = 'completion_requested';
     b.sessionStartedAt = null;
     b.completionRequestedAt = now.toISOString();
+    this.decideBonus(b, now.getTime());
     b.autoReleaseAt = new Date(now.getTime() + this.s.completionWindowHours * 3600000).toISOString();
     const conv = this.convForBooking(b.id);
     if (conv && (note?.trim() || attachment)) {
@@ -1231,6 +1329,7 @@ export class LocalEngine {
     const pay = this.db.payments.find((p) => p.id === b.paymentId)!;
     pay.status = 'refunded';
     pay.updatedAt = now;
+    this.refundBonus(b);
     b.status = 'cancelled';
     b.cancelledAt = now;
     b.cancelledBy = uid;
@@ -1665,6 +1764,21 @@ export class LocalEngine {
           changed = true;
         }
       }
+      // ASAP bonus: the time limit passed before completion was requested.
+      if (b.bonusStatus === 'pending' && b.bonusDeadline && Date.parse(b.bonusDeadline) < now && (b.status === 'confirmed' || b.status === 'in_progress')) {
+        this.decideBonus(b, now);
+        this.notify(b.workerId, 'system', 'Bonus time limit passed', `The completion bonus for “${this.job(b.jobId).title}” is no longer available. Your standard payment isn’t affected.`, `/booking/${b.id}`);
+        changed = true;
+      }
+      // A bonus that wasn't earned is refunded after the 48-hour hold, unless the worker disputed it.
+      if (b.bonusStatus === 'missed' && b.status === 'completed' && b.bonusRefundAt && Date.parse(b.bonusRefundAt) <= now) {
+        b.bonusStatus = 'refunded';
+        b.bonusRefundAt = null;
+        const j = this.job(b.jobId);
+        this.notify(b.customerId, 'payment_released', 'Bonus refunded (simulated)', `The ${euro(b.bonusCents)} bonus for “${j.title}” and its share of the booking fee (${euro(b.bonusFeeCents)}) were refunded to you.`, `/booking/${b.id}`);
+        this.audit(null, 'bonus_refunded', 'booking', b.id);
+        changed = true;
+      }
       if (b.status === 'completed' && !b.reviewsClosedAt && b.reviewDeadline && Date.parse(b.reviewDeadline) <= now) {
         this.publishReviews(b); // publishes whatever was submitted; closes the window
         changed = true;
@@ -1744,6 +1858,8 @@ export class LocalEngine {
         endAt: null,
         dailyMinutes: null,
         scheduleNotes: null,
+        bonusCents: s.bonusCents ?? null,
+        bonusWindowMinutes: s.bonusWindowMinutes ?? null,
         priceCents: s.priceCents,
         pricing: s.pricing,
         status: 'open',
@@ -2025,6 +2141,7 @@ export class LocalEngine {
       b.status = 'completion_requested'; // so release() can move it to completed
       this.release(b, uid, 'dispute_release');
     } else if (outcome === 'refund') {
+      this.refundBonus(b);
       payout.status = 'refunded';
       payout.refundedCents = payout.amountCents;
       payout.updatedAt = now;
@@ -2041,6 +2158,12 @@ export class LocalEngine {
       payout.status = 'split';
       payout.releasedCents = workerCents!;
       payout.refundedCents = payout.amountCents - workerCents!;
+      // A bonus already earned (completion was requested in time) is still paid; otherwise it is refunded.
+      this.decideBonus(b, b.completionRequestedAt ? Date.parse(b.completionRequestedAt) : Infinity);
+      if (b.bonusStatus === 'earned') {
+        payout.releasedCents += b.bonusCents;
+        b.bonusStatus = 'released';
+      } else this.refundBonus(b);
       payout.updatedAt = now;
       b.status = 'completed';
       b.completedAt = now;

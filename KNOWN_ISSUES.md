@@ -7,7 +7,16 @@ Last updated: 6 December 2026 (job pictures, Explore refresh and confirmation sc
 - Phase 1 (themes, text sizes, accessibility review, simpler Explore) — done and tested.
 - Phase 2 (calendar, chat archive, help centre, multi-day jobs and new durations, applicant sorting and filters) — done and tested: `npm run test:engine` (116 + 49 checks), `npm run test:db` (119 checks), and a browser walkthrough at phone size in local demo mode. Supabase projects set up before Beta 2.0 need migration `20261207000005`.
 - Phase 3 (Start job and the on-job screen, active job banner, review tags and profile highlights, review disputes, safety tools and safety reports) — done and tested: `npm run test:engine` (119 + 88 checks), `npm run test:db` (156 checks), and a browser walkthrough at phone size in local demo mode (Classic lavender/standard text and Dark/extra-large text). Supabase projects set up before Beta 2.0 need migrations `20261207000005` and `20261207000006`.
-- Phase 4 (ASAP completion bonus) — in progress.
+- Phase 4 (ASAP completion bonus) — done and tested: `npm run test:engine` (119 + 116 checks), `npm run test:db` (189 checks), and a browser walkthrough at phone size in local demo mode (posting a job with a bonus, Explore card, job details, checkout, on-job countdown, missed bonus, worker dispute, admin decision; Classic lavender/standard text and Dark/extra-large text). Supabase projects set up before Beta 2.0 need migrations `20261207000005`, `20261207000006` and `20261207000007`.
+
+### Phase 4 limitations (by design or not yet verified)
+
+- **All bonus money is simulated**, like every other payment in the beta. Nothing is charged, held or refunded for real.
+- **Bonuses are only for single-day ASAP jobs**, never on moving and lifting jobs (to avoid rushing physically risky work). The bonus can be at most half the job payment (and at most €100), and the time limit can't be shorter than the estimated duration.
+- **What counts is when the worker sends the completion request**, not when the customer confirms. A bonus that passes its time limit while the job is under a general dispute is decided by Odd Job with the dispute.
+- **The time limit is checked in the background about once a minute** on the shared beta (and whenever the app is open in demo mode), so the "Bonus not earned" status can appear up to a minute after the deadline. The decision itself always uses the exact times.
+- **Negotiated offers:** if a worker offers a lower amount, the job's bonus must still be at most half of it. Otherwise checkout asks the customer to lower the bonus first (this marks existing applications as outdated, as any important edit does).
+- **Bonus disputes are decided by the founder** in Admin → Disputes; there is no automatic decision, even for demo bookings.
 
 ### Phase 3 limitations (by design or not yet verified)
 

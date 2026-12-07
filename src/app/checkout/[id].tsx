@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { PersonRow } from '../../components/PersonRow';
 import { Button, Card, ErrorState, Header, Icon, KeyValue, Loading, Notice, Screen, Text, useFeedback } from '../../components/ui';
+import { bonusWindowText } from '../../domain/bonus';
+import { bookingFeeCents } from '../../domain/pricing';
 import { euro } from '../../domain/format';
 import type { ApplicationDetails, Payment } from '../../domain/types';
 import { backend } from '../../services/backend';
@@ -104,11 +106,18 @@ export default function Checkout() {
       </Card>
 
       <Card style={{ marginTop: spacing.lg, gap: 2 }}>
-        <KeyValue label="Agreed job payment" value={euro(payment.amountCents)} />
+        <KeyValue label="Agreed job payment (guaranteed)" value={euro(payment.amountCents)} />
+        {payment.bonusCents ? (
+          <KeyValue label={`ASAP bonus — only if completed within ${app.job.bonusWindowMinutes ? bonusWindowText(app.job.bonusWindowMinutes) : 'the time limit'}`} value={euro(payment.bonusCents)} />
+        ) : null}
         <KeyValue label={`Odd Job booking fee (${settings.bookingFeeBps / 100}%, min ${euro(settings.minBookingFeeCents)})`} value={euro(payment.feeCents)} muted />
         <View style={{ height: 1, backgroundColor: colors.border, marginVertical: spacing.sm }} />
-        <KeyValue label="Total" value={euro(payment.totalCents)} strong />
-        <Text variant="caption" style={{ marginTop: spacing.sm }}>{`${app.worker.name.split(' ')[0]} receives ${euro(payment.amountCents)}. Odd Job receives the ${euro(payment.feeCents)} booking fee.`}</Text>
+        <KeyValue label={payment.bonusCents ? 'Total secured now' : 'Total'} value={euro(payment.totalCents)} strong />
+        <Text variant="caption" style={{ marginTop: spacing.sm }}>
+          {payment.bonusCents
+            ? `${app.worker.name.split(' ')[0]} receives ${euro(payment.amountCents)}, plus ${euro(payment.bonusCents)} if the bonus is earned. If it isn’t, ${euro(payment.bonusCents + payment.feeCents - bookingFeeCents(payment.amountCents, settings))} (the bonus and its share of the fee) is refunded to you (simulated).`
+            : `${app.worker.name.split(' ')[0]} receives ${euro(payment.amountCents)}. Odd Job receives the ${euro(payment.feeCents)} booking fee.`}
+        </Text>
       </Card>
 
       <Card style={{ marginTop: spacing.lg, flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>

@@ -7,6 +7,7 @@ import { duration, euro } from '../domain/format';
 import { parseEuroInput, priceBreakdown, validateJobAmount } from '../domain/pricing';
 import { scheduleText } from '../domain/schedule';
 import { DURATION_KINDS, durationKindOf, jobDurationText, multiDayProblem, multiDayRange, workingDays, type DurationKind } from '../domain/duration';
+import { BONUS_MIN_CENTS, BONUS_WINDOWS, bonusAllowedFor, bonusProblem, bonusWindowText, maxBonusCents } from '../domain/bonus';
 import type { JobDraftInput } from '../domain/types';
 import { backend } from '../services/backend';
 import { friendlyError } from '../services/backend/errors';
@@ -33,6 +34,8 @@ const blank = (): JobDraftInput => ({
   endAt: null,
   dailyMinutes: null,
   scheduleNotes: null,
+  bonusCents: null,
+  bonusWindowMinutes: null,
   priceCents: null,
   pricing: null,
   step: 1,
@@ -47,6 +50,7 @@ export default function PostJob() {
   const [loading, setLoading] = useState(!!params.draft);
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [priceText, setPriceText] = useState('');
+  const [bonusText, setBonusText] = useState('');
   const [customDur, setCustomDur] = useState({ h: '', m: '' });
   const [durKind, setDurKind] = useState<DurationKind | null>(null);
   const [hasDeadline, setHasDeadline] = useState(false);
@@ -69,6 +73,7 @@ export default function PostJob() {
           setD(loaded);
           setStep(loaded.step || 1);
           setPriceText(loaded.priceCents != null ? (loaded.priceCents / 100).toString() : '');
+          setBonusText(loaded.bonusCents != null ? (loaded.bonusCents / 100).toString() : '');
           setHasDeadline(!!loaded.deadline);
           setDurKind(durationKindOf(loaded.durationMinutes, loaded.endAt));
           if (loaded.durationMinutes && !loaded.endAt && ![15, 30, ...HOUR_PRESETS].includes(loaded.durationMinutes))
@@ -99,7 +104,7 @@ export default function PostJob() {
     }
   }, []);
 
-  const ERROR_KEYS: Record<string, string> = { categoryId: 'category', scheduleType: 'schedule', scheduledAt: 'schedule', durationMinutes: 'duration', priceCents: 'price' };
+  const ERROR_KEYS: Record<string, string> = { categoryId: 'category', scheduleType: 'schedule', scheduledAt: 'schedule', durationMinutes: 'duration', priceCents: 'price', bonusCents: 'bonus', bonusWindowMinutes: 'bonus' };
   const update = (patch: Partial<JobDraftInput>) => {
     // Clear the message for any field the person has just changed.
     setErrors((prev) => {
@@ -109,8 +114,14 @@ export default function PostJob() {
       keys.forEach((k) => delete n[k]);
       return n;
     });
+    // A bonus is only for single-day ASAP jobs outside moving and lifting: drop it if that changes.
+    if (!bonusAllowedFor({ ...d, ...patch })) setBonusText('');
     setD((prev) => {
       const next = { ...prev, ...patch };
+      if (!bonusAllowedFor(next)) {
+        next.bonusCents = null;
+        next.bonusWindowMinutes = null;
+      }
       dirty.current = true;
       if (saveTimer.current) clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(() => save({ ...next, step }), 800);
@@ -183,6 +194,7 @@ export default function PostJob() {
     if (s === 4) {
       e.price = validateJobAmount(d.priceCents, settings);
       if (!d.pricing) e.pricing = 'Choose fixed price or negotiable.';
+      if (bonusAllowedFor(d) && d.bonusCents !== null) e.bonus = bonusProblem(d);
     }
     return Object.fromEntries(Object.entries(e).filter(([, v]) => v));
   };
@@ -254,6 +266,9 @@ export default function PostJob() {
   if (loading) return <Screen header={<Header title="Post a job" />}><Loading /></Screen>;
 
   const fee = d.priceCents && d.priceCents >= settings.minJobCents ? priceBreakdown(d.priceCents, settings) : null;
+  const canBonus = bonusAllowedFor(d);
+  const hasBonus = canBonus && d.bonusCents != null;
+  const feeMax = fee && hasBonus && d.bonusCents ? priceBreakdown(d.priceCents! + d.bonusCents, settings) : null;
   const saveHint = saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Draft saved' : undefined;
 
   return (
@@ -463,6 +478,40 @@ export default function PostJob() {
             </Pressable>
           ))}
           {errors.pricing ? <Text variant="caption" color={colors.danger}>{errors.pricing}</Text> : null}
+          {canBonus ? (
+            <Card style={{ gap: spacing.sm }} testID="bonus-card">
+              <Text variant="subheading">ASAP completion bonus (optional)</Text>
+              <Text variant="caption" color={colors.text}>
+                Offer a little extra if the job is finished quickly. The job payment above is guaranteed; the bonus is paid only if the worker asks for completion within your time limit. If not, it’s refunded to you (simulated).
+              </Text>
+              <View style={styles.wrap}>
+                <Chip label="No bonus" selected={!hasBonus} onPress={() => { setBonusText(''); update({ bonusCents: null, bonusWindowMinutes: null }); }} testID="bonus-none" />
+                <Chip label="Add a bonus" icon="flash-outline" selected={hasBonus} onPress={() => { if (!hasBonus) update({ bonusCents: 0, bonusWindowMinutes: BONUS_WINDOWS.find((w) => w >= (d.durationMinutes ?? 0)) ?? null }); }} testID="bonus-add" />
+              </View>
+              {hasBonus ? (
+                <>
+                  <Input
+                    label="Bonus amount"
+                    prefix="€"
+                    keyboardType="decimal-pad"
+                    value={bonusText}
+                    onChangeText={(t) => { setBonusText(t); update({ bonusCents: parseEuroInput(t) ?? 0 }); }}
+                    placeholder="10"
+                    helper={d.priceCents ? `Between ${euro(BONUS_MIN_CENTS)} and ${euro(maxBonusCents(d.priceCents))} (up to half the job payment).` : `At least ${euro(BONUS_MIN_CENTS)}.`}
+                    testID="bonus-amount"
+                  />
+                  <Text variant="label">Paid if completed within</Text>
+                  <View style={styles.wrap}>
+                    {BONUS_WINDOWS.filter((w) => w >= (d.durationMinutes ?? 0)).map((w) => (
+                      <Chip key={w} label={bonusWindowText(w)} selected={d.bonusWindowMinutes === w} onPress={() => update({ bonusWindowMinutes: w })} testID={`bonus-window-${w}`} />
+                    ))}
+                  </View>
+                  <Text variant="caption">The clock starts when the booking is paid. What counts is when the worker asks for completion, so a slow confirmation on your side never costs them the bonus.</Text>
+                </>
+              ) : null}
+              {errors.bonus ? <Text variant="caption" color={colors.danger}>{errors.bonus}</Text> : null}
+            </Card>
+          ) : null}
           {fee ? (
             <Card style={{ gap: 2 }}>
               <Text variant="label" style={{ marginBottom: spacing.xs }}>Estimated cost when you book</Text>
@@ -470,6 +519,12 @@ export default function PostJob() {
               <KeyValue label={`Odd Job booking fee (${settings.bookingFeeBps / 100}%, min ${euro(settings.minBookingFeeCents)})`} value={euro(fee.feeCents)} muted />
               <View style={{ height: 1, backgroundColor: colors.border, marginVertical: spacing.xs }} />
               <KeyValue label="You pay in total" value={euro(fee.totalCents)} strong />
+              {feeMax && d.bonusCents ? (
+                <>
+                  <KeyValue label={`With the ${euro(d.bonusCents)} bonus (secured at booking)`} value={euro(feeMax.totalCents)} muted />
+                  <Text variant="caption">If the bonus isn’t earned, the bonus and its share of the fee are refunded (simulated).</Text>
+                </>
+              ) : null}
               <Text variant="caption" style={{ marginTop: spacing.xs }}>Publishing is free. You only pay when you book someone. If you agree a different amount, the fee is recalculated.</Text>
             </Card>
           ) : null}
@@ -502,8 +557,9 @@ export default function PostJob() {
           <ReviewBlock title="Payment" onEdit={() => goTo(4)}>
             <KeyValue label={d.endAt ? 'Total payment for the whole job' : 'Job payment'} value={d.priceCents ? euro(d.priceCents) : '—'} strong />
             <KeyValue label="Pricing" value={d.pricing === 'fixed' ? 'Fixed price' : 'Negotiable'} muted />
-            {fee ? <KeyValue label="Estimated booking fee" value={euro(fee.feeCents)} muted /> : null}
-            {fee ? <KeyValue label="Estimated total you pay" value={euro(fee.totalCents)} strong /> : null}
+            {hasBonus && d.bonusCents && d.bonusWindowMinutes ? <KeyValue label="ASAP completion bonus" value={`+${euro(d.bonusCents)} within ${bonusWindowText(d.bonusWindowMinutes)}`} /> : null}
+            {fee ? <KeyValue label="Estimated booking fee" value={euro((feeMax ?? fee).feeCents)} muted /> : null}
+            {fee ? <KeyValue label={feeMax ? 'Estimated total secured at booking' : 'Estimated total you pay'} value={euro((feeMax ?? fee).totalCents)} strong /> : null}
           </ReviewBlock>
           <Notice icon="flask-outline">Publishing is free. Payments are simulated during the beta.</Notice>
         </View>

@@ -213,6 +213,9 @@ export interface JobSummary {
   dailyMinutes: number | null;
   /** Optional scheduling requirements, e.g. "Mornings only, 08:00–12:00". */
   scheduleNotes: string | null;
+  /** Optional ASAP completion bonus (simulated), paid only if completed in time. */
+  bonusCents: number | null;
+  bonusWindowMinutes: number | null;
   mode: JobMode;
   locality: string | null;
   scheduleType: ScheduleType;
@@ -304,6 +307,16 @@ export interface BookingSummary {
   /** Current work session (multi-day jobs can end a day's session). Null while paused. */
   sessionStartedAt: ISODate | null;
   sessionsCompleted: number;
+  /** ASAP completion bonus secured at checkout (0 = none). */
+  bonusCents: number;
+  /** The part of the booking fee that belongs to the bonus (refunded with it). */
+  bonusFeeCents: number;
+  bonusDeadline: ISODate | null;
+  bonusStatus: import('./bonus').BonusStatus;
+  /** A bonus that wasn't earned is refunded at this time unless the worker disputes it. */
+  bonusRefundAt: ISODate | null;
+  bonusDisputeReason: string | null;
+  bonusNote: string | null;
   completionRequestedAt: ISODate | null;
   autoReleaseAt: ISODate | null;
   completedAt: ISODate | null;
@@ -320,6 +333,8 @@ export interface Payment {
   customerId: ID;
   workerId: ID;
   amountCents: number;
+  /** Conditional ASAP bonus secured with the payment (0 = none). */
+  bonusCents: number;
   feeCents: number;
   totalCents: number;
   status: PaymentStatus;
@@ -454,6 +469,9 @@ export interface JobDraftInput {
   endAt: ISODate | null;
   dailyMinutes: number | null;
   scheduleNotes: string | null;
+  /** Optional ASAP completion bonus (simulated), paid only if completed in time. */
+  bonusCents: number | null;
+  bonusWindowMinutes: number | null;
   priceCents: number | null;
   pricing: PricingType | null;
   step: number;

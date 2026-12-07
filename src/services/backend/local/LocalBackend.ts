@@ -179,6 +179,7 @@ export class LocalBackend implements Backend {
   confirmStart(id: ID) { return this.run((e, u) => e.confirmStart(u, id)); }
   endSession(id: ID) { return this.run((e, u) => e.endSession(u, id)); }
   resumeSession(id: ID) { return this.run((e, u) => e.resumeSession(u, id)); }
+  disputeBonus(id: ID, reason: string) { return this.run((e, u) => e.disputeBonus(u, id, reason)); }
   disputeReview(id: ID, i: { reason: string; explanation: string; evidence: AttachmentInput | null }) {
     return this.run((e, u) => e.disputeReview(u, id, { reason: i.reason, explanation: i.explanation, evidenceUrl: i.evidence?.uri ?? null }));
   }
@@ -238,6 +239,7 @@ export class LocalBackend implements Backend {
   adminSetCategory(c: Category) { return this.run((e, u) => e.adminSetCategory(u, c)); }
   adminReviewDispute(id: ID, a: 'start' | 'keep' | 'amend' | 'remove', n: string, b: string | null) { return this.run((e, u) => e.adminReviewDispute(u, id, a, n, b)); }
   adminCloseReport(id: ID, n: string) { return this.run((e, u) => e.adminCloseReport(u, id, n)); }
+  adminResolveBonus(id: ID, o: 'pay' | 'refund', n: string) { return this.run((e, u) => e.adminResolveBonus(u, id, o, n)); }
 
   subscribe(cb: () => void) {
     this.listeners.add(cb);

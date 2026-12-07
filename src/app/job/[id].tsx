@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { PersonRow } from '../../components/PersonRow';
+import { BonusInfo } from '../../components/BonusInfo';
 import { ReviewList } from '../../components/ReviewList';
 import { jobCoverUri } from '../../domain/jobImages';
 import { Badge, Button, Card, ErrorState, Header, IconButton, InfoRow, Loading, Notice, Screen, Section, SmartImage, Text, useFeedback } from '../../components/ui';
@@ -87,6 +88,9 @@ export default function JobDetailsScreen() {
           <Text variant="label">{job.pricing === 'fixed' ? 'Fixed price' : 'Negotiable · offers welcome'}</Text>
         </View>
         {job.endAt ? <Text variant="caption" color={colors.text}>One total payment for the whole multi-day job, not a daily rate.</Text> : null}
+        {job.bonusCents && job.bonusWindowMinutes ? (
+          <BonusInfo priceCents={job.priceCents} bonusCents={job.bonusCents} windowMinutes={job.bonusWindowMinutes} viewer={job.isOwner ? 'customer' : 'worker'} style={{ marginTop: spacing.sm }} />
+        ) : null}
         {job.publishedAt ? <Text variant="caption">{`Posted ${timeAgo(job.publishedAt)}`}</Text> : null}
       </View>
 

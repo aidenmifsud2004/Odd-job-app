@@ -9,6 +9,7 @@
  *
  * No AI service is used: responses are predictable and contextual.
  */
+import { BONUS_WINDOWS, bonusAllowedFor, maxBonusCents } from '../../domain/bonus';
 import { LOCALITIES } from '../../domain/localities';
 import type { Backend, DemoJobSeed, DemoState } from '../backend/types';
 import {
@@ -111,7 +112,20 @@ export function buildDemoJobSeeds(now = new Date(), rand = Math.random, excludeT
       d.setHours(18, 0, 0, 0);
       deadline = d.toISOString();
     }
+    // Some ASAP demo jobs carry a speed bonus (never on moving and lifting).
+    let bonusCents: number | null = null;
+    let bonusWindowMinutes: number | null = null;
+    if (bonusAllowedFor({ scheduleType: t.schedule, categoryId: t.categoryId }) && rand() < 0.6) {
+      const b = Math.min(maxBonusCents(price), Math.max(500, Math.ceil((price * 0.25) / 500) * 500));
+      const w = BONUS_WINDOWS.find((m) => m >= Math.max(180, t.durationMinutes));
+      if (b >= 500 && w) {
+        bonusCents = b;
+        bonusWindowMinutes = w;
+      }
+    }
     return {
+      bonusCents,
+      bonusWindowMinutes,
       title: t.title,
       categoryId: t.categoryId,
       description: t.description,
