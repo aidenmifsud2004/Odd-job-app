@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Badge, Button, Card, Chip, Divider, ErrorState, Header, Input, KeyValue, Loading, Notice, Screen, Section, SegmentedControl, Text, useFeedback } from '../components/ui';
-import { dateShort, euro } from '../domain/format';
+import { dateShort, dateTime, euro } from '../domain/format';
 import { parseEuroInput } from '../domain/pricing';
+import { REVIEW_DISPUTE_REASONS, REVIEW_DISPUTE_STATUS } from '../domain/reviewTags';
 import { BOOKING_STATUS_LABEL, JOB_STATUS_LABEL } from '../domain/status';
 import { backend } from '../services/backend';
 import { friendlyError } from '../services/backend/errors';
@@ -44,6 +45,34 @@ export default function Admin() {
     const note = await fb.prompt({ title: 'Record the decision', message: 'This note is shown to both parties and kept in the audit log.', confirmLabel: 'Resolve dispute', input: { label: 'Note' } });
     if (!note) return;
     run(() => backend.adminResolveDispute(id, outcome, worker, note), 'Dispute resolved');
+  };
+
+  const decideReview = async (id: string, action: 'keep' | 'amend' | 'remove') => {
+    let amended: string | null = null;
+    if (action === 'amend') {
+      amended = await fb.prompt({ title: 'Edit the review', message: 'Enter the corrected review text. The reviewer’s rating stays the same.', confirmLabel: 'Next', input: { label: 'New review text', minLength: 1 } });
+      if (amended == null) return;
+    }
+    const note = await fb.prompt({
+      title: action === 'keep' ? 'Keep the review?' : action === 'amend' ? 'Save the edited review?' : 'Remove the review?',
+      message: 'Your note is shown to the person who raised the dispute and kept in the audit log.',
+      confirmLabel: action === 'keep' ? 'Keep review' : action === 'amend' ? 'Save edit' : 'Remove review',
+      destructive: action === 'remove',
+      input: { label: 'Note', minLength: 3 },
+    });
+    if (!note) return;
+    run(() => backend.adminReviewDispute(id, action, note, amended), 'Decision recorded');
+  };
+
+  const decideBonus = async (id: string, outcome: 'pay' | 'refund') => {
+    const note = await fb.prompt({
+      title: outcome === 'pay' ? 'Pay the bonus to the worker?' : 'Refund the bonus to the customer?',
+      message: 'Your note is shown to both people and kept in the audit log. All amounts are simulated.',
+      confirmLabel: outcome === 'pay' ? 'Pay bonus' : 'Refund bonus',
+      input: { label: 'Note', minLength: 3 },
+    });
+    if (!note) return;
+    run(() => backend.adminResolveBonus(id, outcome, note), 'Bonus decision recorded');
   };
 
   return (
@@ -89,9 +118,25 @@ export default function Admin() {
           </Section>
           <Section title="Reports">
             {data.reports.length ? data.reports.map((r) => (
-              <Card key={r.id} style={{ gap: 2 }}>
-                <Text variant="bodyStrong">{`${r.targetType} reported by ${r.reporterName}`}</Text>
-                <Text variant="caption">{r.reason}</Text>
+              <Card key={r.id} style={{ gap: spacing.xs }}>
+                <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Text variant="bodyStrong" style={{ flex: 1 }}>{r.kind === 'safety' ? `Safety report by ${r.reporterName}` : `${r.targetType} reported by ${r.reporterName}`}</Text>
+                  {r.kind === 'safety' ? <Badge label="Safety" tone="danger" small /> : null}
+                  <Badge label={r.status === 'open' ? 'Open' : 'Closed'} tone={r.status === 'open' ? 'warning' : 'muted'} small />
+                </View>
+                <Text variant="caption">{`${r.reason} · ${dateTime(r.createdAt)}`}</Text>
+                {r.status === 'open' ? (
+                  <Button
+                    title="Close report"
+                    size="sm"
+                    variant="outline"
+                    style={{ alignSelf: 'flex-start' }}
+                    onPress={async () => {
+                      const note = await fb.prompt({ title: 'Close this report?', message: 'Record what was done. The note is kept in the audit log.', confirmLabel: 'Close report', input: { label: 'Note', minLength: 3 } });
+                      if (note) run(() => backend.adminCloseReport(r.id, note), 'Report closed');
+                    }}
+                  />
+                ) : null}
               </Card>
             )) : <Text variant="caption">No reports.</Text>}
           </Section>
@@ -143,6 +188,47 @@ export default function Admin() {
             </Card>
           )) : <Text variant="caption">No disputes.</Text>}
         </Section>
+      ) : null}
+
+      {tab === 'disputes' ? (
+        <>
+        <Section title="Bonus disputes">
+          {data.bookings.filter((b) => b.bonusStatus === 'disputed').length ? data.bookings.filter((b) => b.bonusStatus === 'disputed').map((b) => (
+            <Card key={b.id} style={{ gap: spacing.sm }} testID="admin-bonus-dispute">
+              <Text variant="bodyStrong">{b.jobTitle}</Text>
+              <Text variant="caption">{`${b.workerName} disputes the withheld ${euro(b.bonusCents)} ASAP bonus from ${b.customerName}.`}</Text>
+              <Text variant="caption">{`Deadline ${b.bonusDeadline ? dateTime(b.bonusDeadline) : '—'} · completion requested ${b.completionRequestedAt ? dateTime(b.completionRequestedAt) : '—'}`}</Text>
+              {b.bonusDisputeReason ? <Text variant="body">{`“${b.bonusDisputeReason}”`}</Text> : null}
+              <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
+                <Button title="Pay bonus" size="sm" variant="outline" onPress={() => decideBonus(b.id, 'pay')} testID="admin-bonus-pay" />
+                <Button title="Refund bonus" size="sm" variant="outline" onPress={() => decideBonus(b.id, 'refund')} testID="admin-bonus-refund" />
+              </View>
+            </Card>
+          )) : <Text variant="caption">No bonus disputes.</Text>}
+        </Section>
+        <Section title="Review disputes">
+          {data.reviewDisputes.length ? data.reviewDisputes.map((d) => (
+            <Card key={d.id} style={{ gap: spacing.sm }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
+                <Text variant="bodyStrong" style={{ flex: 1 }}>{d.jobTitle}</Text>
+                {d.simulated ? <Badge label="Simulated" tone="muted" small /> : null}
+                <Badge label={REVIEW_DISPUTE_STATUS[d.status].label} tone={REVIEW_DISPUTE_STATUS[d.status].tone} small />
+              </View>
+              <Text variant="caption">{`${d.raisedByName} disputes ${d.reviewerName}’s ${d.reviewRating}-star review · ${REVIEW_DISPUTE_REASONS.find((x) => x.id === d.reason)?.label ?? d.reason}`}</Text>
+              <Text variant="body">{d.reviewRemoved ? '(review removed)' : d.reviewBody ? `“${d.reviewBody}”` : '(no written comment)'}</Text>
+              <Text variant="caption">{`Explanation: ${d.explanation}`}</Text>
+              {d.status === 'submitted' || d.status === 'under_review' ? (
+                <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
+                  {d.status === 'submitted' ? <Button title="Start review" size="sm" variant="outline" onPress={() => run(() => backend.adminReviewDispute(d.id, 'start', '', null), 'Marked under review')} /> : null}
+                  <Button title="Keep review" size="sm" variant="outline" onPress={() => decideReview(d.id, 'keep')} />
+                  <Button title="Edit review" size="sm" variant="outline" onPress={() => decideReview(d.id, 'amend')} />
+                  <Button title="Remove review" size="sm" variant="danger" onPress={() => decideReview(d.id, 'remove')} />
+                </View>
+              ) : d.adminNote ? <Text variant="caption">{d.adminNote}</Text> : null}
+            </Card>
+          )) : <Text variant="caption">No review disputes.</Text>}
+        </Section>
+        </>
       ) : null}
 
       {tab === 'settings' ? (

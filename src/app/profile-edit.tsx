@@ -7,7 +7,7 @@ import { backend } from '../services/backend';
 import { friendlyError } from '../services/backend/errors';
 import { pickImage } from '../services/media';
 import { useApp } from '../state/AppProvider';
-import { colors, radius, spacing } from '../theme/tokens';
+import { colors, radius, spacing, fs } from '../theme/tokens';
 
 export default function EditProfile() {
   const { session, refreshProfile } = useApp();
@@ -152,7 +152,7 @@ export default function EditProfile() {
               <View key={x.id} style={{ width: '47%', gap: 4 }}>
                 <SmartImage uri={x.photoUrl} style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: radius.md }} />
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <Text variant="bodyStrong" style={{ flex: 1, fontSize: 14 }} numberOfLines={1}>{x.title}</Text>
+                  <Text variant="bodyStrong" style={{ flex: 1, fontSize: fs(15) }} numberOfLines={1}>{x.title}</Text>
                   <IconButton icon="trash-outline" label="Remove item" size={18} color={colors.textSecondary} onPress={async () => { await backend.removePortfolioItem(x.id); load(); }} />
                 </View>
               </View>

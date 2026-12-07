@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { tagLabel } from '../domain/reviewTags';
 import type { ProfileDetails } from '../domain/types';
-import { colors, radius, spacing } from '../theme/tokens';
+import { colors, radius, spacing, fs } from '../theme/tokens';
 import { ReviewList } from './ReviewList';
 import { Avatar } from './ui/Avatar';
 import { Badge } from './ui/Badge';
@@ -22,6 +23,7 @@ export function ProfileView({ d, own, actions }: { d: ProfileDetails; own?: bool
   const since = new Date(p.createdAt);
   const reviews = d.reviews.filter((r) => (tab === 'worker' ? r.role === 'customer_to_worker' : r.role === 'worker_to_customer'));
   const shown = showAll ? reviews : reviews.slice(0, 3);
+  const hl = (d.highlights ?? []).filter((h) => h.role === (tab === 'worker' ? 'customer_to_worker' : 'worker_to_customer'));
 
   return (
     <View>
@@ -74,7 +76,7 @@ export function ProfileView({ d, own, actions }: { d: ProfileDetails; own?: bool
                 </View>
               </View>
             ))}
-            <Text variant="caption" style={{ fontSize: 12 }}>Qualifications are self-declared and have not been verified by Odd Job.</Text>
+            <Text variant="caption" style={{ fontSize: fs(13) }}>Qualifications are self-declared and have not been verified by Odd Job.</Text>
           </Card>
         </Section>
       ) : null}
@@ -85,7 +87,7 @@ export function ProfileView({ d, own, actions }: { d: ProfileDetails; own?: bool
             {d.portfolio.map((it) => (
               <View key={it.id} style={styles.pItem}>
                 <SmartImage uri={it.photoUrl} style={styles.pImg} label={it.title} />
-                <Text variant="bodyStrong" style={{ fontSize: 14 }} numberOfLines={1}>{it.title}</Text>
+                <Text variant="bodyStrong" style={{ fontSize: fs(15) }} numberOfLines={1}>{it.title}</Text>
                 {it.description ? <Text variant="caption" numberOfLines={2}>{it.description}</Text> : null}
               </View>
             ))}
@@ -95,6 +97,14 @@ export function ProfileView({ d, own, actions }: { d: ProfileDetails; own?: bool
 
       <Section title="Reviews">
         <SegmentedControl options={[{ value: 'worker', label: `As a worker (${d.stats.workerRating.count})` }, { value: 'customer', label: `As a customer (${d.stats.customerRating.count})` }]} value={tab} onChange={(v) => { setTab(v); setShowAll(false); }} />
+        {hl.length ? (
+          <View style={{ marginTop: spacing.sm, gap: spacing.xs }} testID="profile-highlights">
+            <Text variant="label">People often mention</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+              {hl.map((h) => <Badge key={h.tag} label={`${tagLabel(h.role, h.tag)} · ${h.count}`} tone="primary" icon="thumbs-up-outline" />)}
+            </View>
+          </View>
+        ) : null}
         <View style={{ marginTop: spacing.sm }}>
           <ReviewList reviews={shown} empty={tab === 'worker' ? 'No reviews as a worker yet.' : 'No reviews as a customer yet.'} />
         </View>

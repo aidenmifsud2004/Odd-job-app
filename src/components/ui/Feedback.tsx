@@ -98,8 +98,8 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
       </Modal>
       {toast ? (
         <Animated.View pointerEvents="none" style={[styles.toast, { opacity, top: insets.top + spacing.sm }]}>
-          <Icon name={toast.icon} size={20} color={toast.tone === 'error' ? '#F3C9D1' : colors.white} />
-          <Text variant="bodyStrong" color={colors.white} style={{ flex: 1 }}>
+          <Icon name={toast.icon} size={20} color={toast.tone === 'error' ? colors.toastErrorIcon : colors.onToast} />
+          <Text variant="bodyStrong" color={colors.onToast} style={{ flex: 1 }}>
             {toast.message}
           </Text>
         </Animated.View>
@@ -121,7 +121,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.text,
+    backgroundColor: colors.toast,
     borderRadius: radius.lg,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,

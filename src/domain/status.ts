@@ -24,6 +24,7 @@ export const APPLICATION_STATUS_LABEL: Record<ApplicationStatus, { label: string
 
 export const BOOKING_STATUS_LABEL: Record<BookingStatus, { label: string; tone: Tone }> = {
   confirmed: { label: 'Booked · payment secured', tone: 'success' },
+  in_progress: { label: 'In progress', tone: 'primary' },
   completion_requested: { label: 'Awaiting completion', tone: 'warning' },
   disputed: { label: 'Disputed', tone: 'danger' },
   completed: { label: 'Completed', tone: 'neutral' },
@@ -31,4 +32,4 @@ export const BOOKING_STATUS_LABEL: Record<BookingStatus, { label: string; tone: 
 };
 
 export const ACTIVE_APPLICATION: ApplicationStatus[] = ['pending', 'countered'];
-export const ACTIVE_BOOKING: BookingStatus[] = ['confirmed', 'completion_requested', 'disputed'];
+export const ACTIVE_BOOKING: BookingStatus[] = ['confirmed', 'in_progress', 'completion_requested', 'disputed'];

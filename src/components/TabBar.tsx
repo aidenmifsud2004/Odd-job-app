@@ -1,9 +1,10 @@
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { router } from 'expo-router';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../state/AppProvider';
-import { colors, shadow, spacing } from '../theme/tokens';
+import { ActiveJobBanner } from './ActiveJobBanner';
+import { colors, shadow, spacing, fs } from '../theme/tokens';
 import { Icon, type IconName } from './ui/Icon';
 import { Text } from './ui/Text';
 
@@ -19,7 +20,9 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const { unread } = useApp();
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
+    <View style={{ backgroundColor: colors.background }}>
+      <ActiveJobBanner />
+      <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
       {state.routes.map((route, index) => {
         const focused = state.index === index;
         if (route.name === 'new') {
@@ -32,9 +35,9 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
                 onPress={() => router.push('/post-job')}
                 style={({ pressed }) => [styles.fab, pressed && { backgroundColor: colors.primaryPressed, transform: [{ scale: 0.96 }] }]}
               >
-                <Icon name="add" size={30} color={colors.white} />
+                <Icon name="add" size={30} color={colors.onPrimary} />
               </Pressable>
-              <Text style={[styles.label, { marginTop: 2 }]}>Post a job</Text>
+              <Text style={[styles.label, { marginTop: 2, color: colors.primaryDark, fontWeight: '800' }]} numberOfLines={1}>Post a job</Text>
             </View>
           );
         }
@@ -57,10 +60,11 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
               <Icon name={focused ? t.iconActive : t.icon} size={24} color={focused ? colors.primary : colors.textSecondary} />
               {badge ? <View style={styles.dot} /> : null}
             </View>
-            <Text style={[styles.label, focused && { color: colors.primaryDark, fontWeight: '700' }]}>{t.label}</Text>
+            <Text style={[styles.label, focused && { color: colors.primaryDark, fontWeight: '700' }]} numberOfLines={1}>{t.label}</Text>
           </Pressable>
         );
       })}
+      </View>
     </View>
   );
 }
@@ -72,10 +76,11 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
     paddingTop: spacing.sm,
-    ...Platform.select({ web: { boxShadow: '0 -2px 12px rgba(48,38,62,0.05)' }, default: {} }),
+    ...shadow.bar,
   },
   item: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 3, minHeight: 48 },
-  label: { fontSize: 11, color: colors.textSecondary, fontWeight: '500' },
+  // Capped so labels stay on one line at the largest text size; icons carry the meaning too.
+  label: { fontSize: Math.min(fs(13), 15), color: colors.textSecondary, fontWeight: '600', textAlign: 'center' },
   fab: {
     width: 58,
     height: 58,

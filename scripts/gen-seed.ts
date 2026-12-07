@@ -7,7 +7,7 @@
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DEMO_PEOPLE } from '../src/services/demo/content';
+import { DEMO_PEOPLE, demoSeedReviewTags } from '../src/services/demo/content';
 
 const q = (v: string | number | null | undefined | boolean) =>
   v === null || v === undefined ? 'null' : typeof v === 'number' || typeof v === 'boolean' ? String(v) : `'${String(v).replace(/'/g, "''")}'`;
@@ -32,9 +32,10 @@ lines.push(`delete from public.reviews where booking_id is null and reviewee_id 
 for (const p of DEMO_PEOPLE) {
   for (const x of p.qualifications) lines.push(`insert into public.qualifications (user_id, title, issuer, year) values (${q(p.id)}, ${q(x.title)}, ${q(x.issuer)}, ${q(x.year)});`);
   for (const x of p.portfolio) lines.push(`insert into public.portfolio_items (user_id, photo_url, title, description) values (${q(p.id)}, ${q(x.photo)}, ${q(x.title)}, ${q(x.description)});`);
-  for (const r of p.reviewsReceived) {
+  for (const [i, r] of p.reviewsReceived.entries()) {
+    const tags = demoSeedReviewTags(r.role, r.rating, i);
     lines.push(
-      `insert into public.reviews (booking_id, reviewer_id, reviewee_id, role, rating, body, job_title, created_at, published_at) values (null, ${q(DEMO_PEOPLE[r.from - 1].id)}, ${q(p.id)}, ${q(r.role)}, ${r.rating}, ${q(r.body)}, ${q(r.jobTitle)}, now() - interval '${r.daysAgo} days', now() - interval '${r.daysAgo} days');`,
+      `insert into public.reviews (booking_id, reviewer_id, reviewee_id, role, rating, body, tags, job_title, created_at, published_at) values (null, ${q(DEMO_PEOPLE[r.from - 1].id)}, ${q(p.id)}, ${q(r.role)}, ${r.rating}, ${q(r.body)}, array[${tags.map(q).join(', ')}]::text[], ${q(r.jobTitle)}, now() - interval '${r.daysAgo} days', now() - interval '${r.daysAgo} days');`,
     );
   }
 }

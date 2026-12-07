@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { Button, Chip, DateTimeSelector, ErrorState, Header, Input, Loading, LocalityField, Notice, Screen, Section, Text, useFeedback } from '../../components/ui';
 import { duration } from '../../domain/format';
 import { parseEuroInput } from '../../domain/pricing';
+import { scheduleText } from '../../domain/schedule';
 import type { JobDetails } from '../../domain/types';
 import { backend } from '../../services/backend';
 import { friendlyError } from '../../services/backend/errors';
@@ -42,9 +43,9 @@ export default function EditJob() {
         categoryId: f.categoryId,
         priceCents: cents,
         pricing: f.pricing,
-        durationMinutes: f.durationMinutes,
-        scheduleType: f.scheduleType,
-        scheduledAt: f.scheduleType === 'scheduled' ? f.scheduledAt : null,
+        ...(job.endAt
+          ? {}
+          : { durationMinutes: f.durationMinutes, scheduleType: f.scheduleType, scheduledAt: f.scheduleType === 'scheduled' ? f.scheduledAt : null }),
         ...(job.mode === 'in_person' ? { locality: f.locality, address: f.address } : {}),
       });
       fb.toast('Job updated');
@@ -78,6 +79,10 @@ export default function EditJob() {
         ) : null}
       </View>
       <Section title="Timing">
+        {job.endAt ? (
+          <Notice icon="calendar-number-outline">{`Multi-day job: ${scheduleText(job)}. To change the days, withdraw this listing and post it again.`}</Notice>
+        ) : (
+        <>
         <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
           <Chip label="ASAP" selected={f.scheduleType === 'asap'} onPress={() => setF({ ...f, scheduleType: 'asap' })} />
           <Chip label="Specific date and time" selected={f.scheduleType === 'scheduled'} onPress={() => setF({ ...f, scheduleType: 'scheduled' })} />
@@ -86,8 +91,10 @@ export default function EditJob() {
         {f.scheduleType === 'scheduled' ? <DateTimeSelector value={f.scheduledAt} onChange={(iso) => setF({ ...f, scheduledAt: iso })} /> : null}
         <Text variant="label" style={{ marginTop: spacing.md }}>Estimated duration</Text>
         <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
-          {[30, 60, 90, 120, 180, 240, 360, 480].map((m) => <Chip key={m} label={duration(m)} selected={f.durationMinutes === m} onPress={() => setF({ ...f, durationMinutes: m })} />)}
+          {[15, 30, 60, 90, 120, 180, 240, 360, 480].map((m) => <Chip key={m} label={duration(m)} selected={f.durationMinutes === m} onPress={() => setF({ ...f, durationMinutes: m })} />)}
         </View>
+        </>
+        )}
       </Section>
     </Screen>
   );

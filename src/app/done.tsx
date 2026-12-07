@@ -62,7 +62,7 @@ export default function Done() {
     <Screen header={<Header back={false} />} scroll={false}>
       <View style={styles.done} testID={`done-${params.kind ?? 'other'}`}>
         <View style={styles.doneIcon}>
-          <Icon name="checkmark" size={40} color={colors.white} />
+          <Icon name="checkmark" size={40} color={colors.onSuccess} />
         </View>
         <Text variant="title" align="center" accessibilityRole="header">
           {c.title}

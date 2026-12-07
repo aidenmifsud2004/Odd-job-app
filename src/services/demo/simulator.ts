@@ -9,6 +9,7 @@
  *
  * No AI service is used: responses are predictable and contextual.
  */
+import { BONUS_WINDOWS, bonusAllowedFor, maxBonusCents } from '../../domain/bonus';
 import { LOCALITIES } from '../../domain/localities';
 import type { Backend, DemoJobSeed, DemoState } from '../backend/types';
 import {
@@ -32,7 +33,15 @@ export const DEMO_TIMING = {
   customerResponds: 8,
   greeting: 4,
   reply: 6,
+  /** A demo worker offers to start this long after booking (if the tester hasn't already). */
+  workerRequestsStartAfter: 45,
+  /** A demo person confirms a start request this quickly. */
+  confirmStart: 6,
+  /** A demo worker asks for completion this long after the job started. */
   workerRequestsCompletionAfter: 180,
+  /** Simulated review-dispute decisions: under review, then decided. */
+  reviewDisputeUnderReview: 20,
+  reviewDisputeDecision: 45,
   customerConfirmsCompletion: 10,
   review: 8,
 };
@@ -103,7 +112,20 @@ export function buildDemoJobSeeds(now = new Date(), rand = Math.random, excludeT
       d.setHours(18, 0, 0, 0);
       deadline = d.toISOString();
     }
+    // Some ASAP demo jobs carry a speed bonus (never on moving and lifting).
+    let bonusCents: number | null = null;
+    let bonusWindowMinutes: number | null = null;
+    if (bonusAllowedFor({ scheduleType: t.schedule, categoryId: t.categoryId }) && rand() < 0.6) {
+      const b = Math.min(maxBonusCents(price), Math.max(500, Math.ceil((price * 0.25) / 500) * 500));
+      const w = BONUS_WINDOWS.find((m) => m >= Math.max(180, t.durationMinutes));
+      if (b >= 500 && w) {
+        bonusCents = b;
+        bonusWindowMinutes = w;
+      }
+    }
     return {
+      bonusCents,
+      bonusWindowMinutes,
       title: t.title,
       categoryId: t.categoryId,
       description: t.description,
@@ -227,7 +249,7 @@ export async function runDemoStep(backend: Backend, myId: string): Promise<numbe
 
     // 4. Bookings: greetings, replies, completion, reviews.
     for (const b of st.bookings) {
-      const active = b.status === 'confirmed' || b.status === 'completion_requested' || b.status === 'completed' || b.status === 'disputed';
+      const active = b.status === 'confirmed' || b.status === 'in_progress' || b.status === 'completion_requested' || b.status === 'completed' || b.status === 'disputed';
       if (b.conversationId && active) {
         if (b.demoMessageCount === 0 && since(now, b.createdAt) >= DEMO_TIMING.greeting) {
           const text = b.demoRole === 'worker' ? pick(WORKER_GREETINGS, (hash(b.id) % 100) / 100) : pick(CUSTOMER_GREETINGS, (hash(b.id) % 100) / 100);
@@ -238,7 +260,14 @@ export async function runDemoStep(backend: Backend, myId: string): Promise<numbe
           await act(() => backend.demoAct(b.demoUserId, { type: 'send_message', conversationId: b.conversationId!, body: demoReply(b.lastMessageFromCaller!.body) }));
         }
       }
-      if (b.demoRole === 'worker' && b.status === 'confirmed' && since(now, b.createdAt) >= DEMO_TIMING.workerRequestsCompletionAfter) {
+      if (b.status === 'confirmed') {
+        if (b.startRequestedBy === myId && since(now, b.startRequestedAt) >= DEMO_TIMING.confirmStart) {
+          await act(() => backend.demoAct(b.demoUserId, { type: 'confirm_start', bookingId: b.id }));
+        } else if (b.demoRole === 'worker' && !b.startRequestedBy && since(now, b.createdAt) >= DEMO_TIMING.workerRequestsStartAfter) {
+          await act(() => backend.demoAct(b.demoUserId, { type: 'request_start', bookingId: b.id }));
+        }
+      }
+      if (b.demoRole === 'worker' && b.status === 'in_progress' && since(now, b.startedAt) >= DEMO_TIMING.workerRequestsCompletionAfter) {
         await act(() => backend.demoAct(b.demoUserId, { type: 'request_completion', bookingId: b.id, note: 'All done! Please have a look and confirm when you’re happy.' }));
       }
       if (b.demoRole === 'customer' && b.status === 'completion_requested' && since(now, b.completionRequestedAt) >= DEMO_TIMING.customerConfirmsCompletion) {
@@ -249,6 +278,13 @@ export async function runDemoStep(backend: Backend, myId: string): Promise<numbe
         await act(() =>
           backend.demoAct(b.demoUserId, { type: 'review', bookingId: b.id, rating: hash(b.id) % 4 === 0 ? 4 : 5, body: pick(lines, (hash(b.id) % 100) / 100) }),
         );
+      }
+    }
+
+    // 5. Simulated decisions on the tester's disputes about reviews written by demo people.
+    for (const d of st.reviewDisputes ?? []) {
+      if ((d.status === 'submitted' && since(now, d.updatedAt) >= DEMO_TIMING.reviewDisputeUnderReview) || (d.status === 'under_review' && since(now, d.updatedAt) >= DEMO_TIMING.reviewDisputeDecision)) {
+        await act(() => backend.demoAct(d.reviewerId, { type: 'progress_review_dispute', disputeId: d.id }));
       }
     }
   } finally {
@@ -262,6 +298,11 @@ export async function simulateCompletionRequest(backend: Backend, bookingId: str
   const st = await backend.demoState();
   const b = st.bookings.find((x) => x.id === bookingId);
   if (!b || b.demoRole !== 'worker') throw new Error('OJ:This booking does not have a demo worker. If you are the worker, use “Request completion”.');
+  if (b.status === 'confirmed') {
+    // The job has to be started first. If the tester already tapped “Start job”, the demo worker confirms it now.
+    if (b.startRequestedBy && b.startRequestedBy !== b.demoUserId) await backend.demoAct(b.demoUserId, { type: 'confirm_start', bookingId });
+    else throw new Error('OJ:Start the job first: tap “Start job”, then try again.');
+  }
   await backend.demoAct(b.demoUserId, { type: 'request_completion', bookingId, note: 'All done! Please have a look and confirm when you’re happy.' });
 }
 

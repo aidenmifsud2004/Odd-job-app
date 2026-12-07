@@ -16,3 +16,4 @@ export * from './Sheet';
 export * from './SmartImage';
 export * from './States';
 export * from './Text';
+export * from './SearchField';

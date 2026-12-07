@@ -11,6 +11,7 @@ export function euro(cents: number, opts: { compact?: boolean } = {}): string {
 }
 
 export function duration(minutes: number): string {
+  if (minutes < 30) return 'Under 30 min';
   if (minutes < 60) return `${minutes} min`;
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
@@ -24,24 +25,24 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const pad = (n: number) => n.toString().padStart(2, '0');
 
 /** 24-hour clock, e.g. 14:05 */
-export function time24(iso: string | Date): string {
-  const d = typeof iso === 'string' ? new Date(iso) : iso;
+export function time24(iso: string | Date | number): string {
+  const d = iso instanceof Date ? iso : new Date(iso);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 /** European date, e.g. Sat 12 Dec 2026 */
-export function dateLong(iso: string | Date): string {
-  const d = typeof iso === 'string' ? new Date(iso) : iso;
+export function dateLong(iso: string | Date | number): string {
+  const d = iso instanceof Date ? iso : new Date(iso);
   return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 /** e.g. 12/12/2026 */
-export function dateShort(iso: string | Date): string {
-  const d = typeof iso === 'string' ? new Date(iso) : iso;
+export function dateShort(iso: string | Date | number): string {
+  const d = iso instanceof Date ? iso : new Date(iso);
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
-export function dateTime(iso: string | Date): string {
+export function dateTime(iso: string | Date | number): string {
   return `${dateLong(iso)}, ${time24(iso)}`;
 }
 
@@ -90,4 +91,24 @@ export function initials(name: string): string {
 
 export function ratingLabel(avg: number | null): string {
   return avg == null ? 'New' : avg.toFixed(1);
+}
+
+/** Elapsed time as a stopwatch, e.g. "1:05:09" (or "5:09" under an hour). */
+export function stopwatch(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
+
+/** Elapsed time in words for screen readers and captions, e.g. "1 hour 5 minutes". */
+export function elapsedWords(ms: number): string {
+  const mins = Math.max(0, Math.floor(ms / 60000));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  const parts = [];
+  if (h) parts.push(`${h} ${h === 1 ? 'hour' : 'hours'}`);
+  parts.push(`${m} ${m === 1 ? 'minute' : 'minutes'}`);
+  return parts.join(' ');
 }

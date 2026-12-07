@@ -4,22 +4,22 @@
  */
 import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { colors, radius, spacing } from '../../theme/tokens';
+import { colors, radius, spacing, fs } from '../../theme/tokens';
 import { Text } from './Text';
 
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-export function DateTimeSelector({ value, onChange, days = 45, timeRequired = true }: { value: string | null; onChange: (iso: string) => void; days?: number; timeRequired?: boolean }) {
+export function DateTimeSelector({ value, onChange, days = 45, timeRequired = true, fromDate }: { value: string | null; onChange: (iso: string) => void; days?: number; timeRequired?: boolean; /** First day offered (defaults to today). */ fromDate?: string | null }) {
   const now = new Date();
   const selected = value ? new Date(value) : null;
   const dates = useMemo(() => {
     const out: Date[] = [];
-    const start = new Date();
+    const start = fromDate ? new Date(fromDate) : new Date();
     start.setHours(0, 0, 0, 0);
     for (let i = 0; i < days; i++) out.push(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
     return out;
-  }, [days]);
+  }, [days, fromDate]);
   const times = useMemo(() => {
     const out: { h: number; m: number }[] = [];
     for (let h = 7; h <= 21; h++) for (const m of [0, 30]) out.push({ h, m });
@@ -82,11 +82,11 @@ export function DateTimeSelector({ value, onChange, days = 45, timeRequired = tr
 
 const styles = StyleSheet.create({
   day: { width: 62, paddingVertical: spacing.sm, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
-  dayName: { fontSize: 11, color: colors.textSecondary, fontWeight: '600' },
-  dayNum: { fontSize: 20, fontWeight: '700', color: colors.text, marginVertical: 1 },
+  dayName: { fontSize: fs(12), color: colors.textSecondary, fontWeight: '600' },
+  dayNum: { fontSize: fs(21), fontWeight: '700', color: colors.text, marginVertical: 1 },
   active: { backgroundColor: colors.primary, borderColor: colors.primary },
-  activeText: { color: colors.white },
+  activeText: { color: colors.onPrimary },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   time: { width: '22.5%', minHeight: 40, borderRadius: radius.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  timeText: { fontSize: 14, fontWeight: '600', color: colors.text },
+  timeText: { fontSize: fs(15), fontWeight: '600', color: colors.text },
 });

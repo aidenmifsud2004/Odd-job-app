@@ -569,3 +569,16 @@ export const REVIEW_LINES_FOR_CUSTOMER = [
   'Friendly customer, everything was ready when I arrived.',
   'Great brief and quick to respond. Thanks!',
 ];
+
+/**
+ * Quick tags for the seeded (fictional) review history, chosen deterministically
+ * so the local demo and the shared beta seed match. Every demo person's first
+ * review carries "would hire/work again" so highlights can appear on profiles.
+ */
+export function demoSeedReviewTags(role: 'customer_to_worker' | 'worker_to_customer', rating: number, index: number): string[] {
+  if (rating < 4) return [];
+  const pos = (role === 'customer_to_worker'
+    ? ['would_hire_again', 'friendly', 'excellent_quality', 'on_time', 'efficient', 'great_communication']
+    : ['would_work_again', 'clear_instructions', 'friendly', 'good_communication']);
+  return [pos[0], pos[1 + (index % (pos.length - 1))]];
+}

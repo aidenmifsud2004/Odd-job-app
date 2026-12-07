@@ -1,6 +1,6 @@
 {
   "name": "odd-job",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
@@ -38,10 +38,11 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "test:engine": "tsx scripts/test-local-engine.ts",
+    "test:engine": "tsx scripts/test-local-engine.ts && tsx scripts/test-beta2.ts",
     "test:db": "bash scripts/test-db.sh",
     "gen:seed": "tsx scripts/gen-seed.ts",
-    "build:web": "expo export --platform web && node scripts/finalize-web.mjs"
+    "build:web": "expo export --platform web && node scripts/finalize-web.mjs",
+    "test:a11y": "tsx scripts/check-a11y.ts"
   },
   "private": true
 }

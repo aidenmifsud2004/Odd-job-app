@@ -1,5 +1,5 @@
 import { ActivityIndicator, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
-import { colors, radius, spacing, touch } from '../../theme/tokens';
+import { colors, radius, spacing, touch, fs } from '../../theme/tokens';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
@@ -20,11 +20,11 @@ export interface ButtonProps {
 }
 
 const palette: Record<Variant, { bg: string; bgPressed: string; fg: string; border?: string }> = {
-  primary: { bg: colors.primary, bgPressed: colors.primaryPressed, fg: colors.white },
-  secondary: { bg: colors.primarySoft, bgPressed: '#D1C5E8', fg: colors.primaryDark },
+  primary: { bg: colors.primary, bgPressed: colors.primaryPressed, fg: colors.onPrimary },
+  secondary: { bg: colors.primarySoft, bgPressed: colors.primarySoftPressed, fg: colors.primaryDark },
   outline: { bg: 'transparent', bgPressed: colors.backgroundDeep, fg: colors.primaryDark, border: colors.borderStrong },
   ghost: { bg: 'transparent', bgPressed: colors.backgroundDeep, fg: colors.primaryDark },
-  danger: { bg: colors.dangerSoft, bgPressed: '#EBCBD2', fg: colors.danger },
+  danger: { bg: colors.dangerSoft, bgPressed: colors.dangerSoftPressed, fg: colors.danger },
 };
 
 export function Button({ title, onPress, variant = 'primary', size = 'md', icon, loading, disabled, full, style, accessibilityHint, testID }: ButtonProps) {
@@ -60,7 +60,7 @@ export function Button({ title, onPress, variant = 'primary', size = 'md', icon,
       ) : (
         <View style={styles.row}>
           {icon ? <Icon name={icon} size={size === 'sm' ? 16 : 19} color={p.fg} /> : null}
-          <Text variant="bodyStrong" color={p.fg} style={size === 'sm' ? { fontSize: 14 } : size === 'lg' ? { fontSize: 16 } : null}>
+          <Text variant="bodyStrong" color={p.fg} style={size === 'sm' ? { fontSize: fs(15) } : size === 'lg' ? { fontSize: fs(16) } : null}>
             {title}
           </Text>
         </View>
@@ -69,9 +69,10 @@ export function Button({ title, onPress, variant = 'primary', size = 'md', icon,
   );
 }
 
-export function IconButton({ icon, onPress, label, color = colors.text, badge, size = 22, style }: { icon: IconName; onPress?: () => void; label: string; color?: string; badge?: number; size?: number; style?: ViewStyle }) {
+export function IconButton({ icon, onPress, label, color = colors.text, badge, size = 22, style, testID }: { icon: IconName; onPress?: () => void; label: string; color?: string; badge?: number; size?: number; style?: ViewStyle; testID?: string }) {
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
@@ -106,5 +107,5 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.background,
   },
-  badgeText: { color: colors.white, fontSize: 10, fontWeight: '700' },
+  badgeText: { color: colors.onPrimary, fontSize: fs(12), fontWeight: '700' },
 });

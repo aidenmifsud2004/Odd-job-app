@@ -1,3 +1,4 @@
+import { APP_LABEL, APP_VERSION } from '../version';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -7,7 +8,8 @@ import { friendlyError } from '../services/backend/errors';
 import { LocalBackend } from '../services/backend/local/LocalBackend';
 import { useApp } from '../state/AppProvider';
 import { PREF_GROUPS, loadPrefs, savePrefs } from '../state/notificationPrefs';
-import { colors, spacing } from '../theme/tokens';
+import { TEXT_SIZE_OPTIONS, THEME_OPTIONS } from '../theme/palettes';
+import { appearance, colors, spacing } from '../theme/tokens';
 
 export default function Settings() {
   const { session, profile } = useApp();
@@ -54,6 +56,14 @@ export default function Settings() {
           </Card>
         </Section>
 
+        <Section title="Appearance & accessibility">
+          <Card padded={false}>
+            <ListRow icon="color-palette-outline" title="Appearance" subtitle={`${THEME_OPTIONS.find((o) => o.id === appearance.prefs.theme)?.name ?? 'Classic lavender'} theme`} onPress={() => router.push('/appearance')} testID="open-appearance" />
+            <Divider />
+            <ListRow icon="text-outline" title="Text size" subtitle={TEXT_SIZE_OPTIONS.find((o) => o.id === appearance.prefs.textSize)?.name ?? 'Standard'} onPress={() => router.push('/appearance')} testID="open-text-size" />
+          </Card>
+        </Section>
+
         <Section title="Notifications">
           <Card padded={false}>
             {PREF_GROUPS.map((g, i) => (
@@ -87,8 +97,10 @@ export default function Settings() {
               We only ask for your name, email and password. Phone, photo and locality are optional. Exact job addresses are shared only with the booked worker after payment. Location is used once, only when you ask to sort nearby jobs, and is never tracked or stored. Please use fictional addresses while testing.
             </Info>
             <Divider />
-            <Info open={open} onToggle={(k) => setOpen(open === k ? null : k)} k="help" title="Help and support" icon="help-buoy-outline">
-              Found a bug or have feedback? Send it to the person who invited you to the beta, with a screenshot if you can. For problems with a booking, raise a dispute from the booking screen.
+<ListRow icon="help-buoy-outline" title="Help centre" subtitle="Searchable answers about jobs, payments, reviews and safety" onPress={() => router.push('/help')} testID="open-help" />
+            <Divider />
+            <Info open={open} onToggle={(k) => setOpen(open === k ? null : k)} k="support" title="Feedback and support" icon="chatbox-ellipses-outline">
+              Found a bug or have feedback? Send it to the person who invited you to the beta, with a screenshot if you can. For problems with a booking, raise a dispute from the booking screen. For anything that affects your safety, use the Safety button on the booking.
             </Info>
           </Card>
         </Section>
@@ -120,7 +132,7 @@ export default function Settings() {
             You’re in demo mode: data stays on this device. To test with friends on their own phones, the shared beta backend needs to be set up (see README).
           </Notice>
         ) : null}
-        <Text variant="caption" align="center" style={{ marginTop: spacing.xl }}>Odd Job · private beta · v0.1.0</Text>
+        <Text variant="caption" align="center" style={{ marginTop: spacing.xl }}>{`Odd Job · private ${APP_LABEL} · v${APP_VERSION}`}</Text>
       </View>
     </Screen>
   );

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { LOCALITIES } from '../../domain/localities';
-import { colors, radius, spacing } from '../../theme/tokens';
+import { colors, radius, spacing, fs } from '../../theme/tokens';
 import { Icon } from './Icon';
 import { Input } from './Input';
 import { Sheet } from './Sheet';
@@ -19,7 +19,7 @@ export function LocalityField({ value, onChange, label = 'Locality', placeholder
       {label ? <Text variant="label" style={{ marginBottom: 6 }}>{label}</Text> : null}
       <Pressable onPress={() => setOpen(true)} style={[styles.field, !!error && { borderColor: colors.danger }]} accessibilityRole="button" accessibilityLabel={`${label}: ${value ?? 'not chosen'}`} testID="locality-field">
         <Icon name="location-outline" size={18} color={colors.primary} />
-        <Text style={{ flex: 1, fontSize: 16 }} color={value ? colors.text : colors.textMuted}>
+        <Text style={{ flex: 1, fontSize: fs(16) }} color={value ? colors.text : colors.textMuted}>
           {value ?? placeholder}
         </Text>
         <Icon name="chevron-down" size={18} color={colors.textMuted} />
@@ -58,6 +58,6 @@ export function LocalityField({ value, onChange, label = 'Locality', placeholder
 }
 
 const styles = StyleSheet.create({
-  field: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48, paddingHorizontal: spacing.md, backgroundColor: colors.white, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border },
+  field: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48, paddingHorizontal: spacing.md, backgroundColor: colors.field, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 13, paddingHorizontal: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
 });

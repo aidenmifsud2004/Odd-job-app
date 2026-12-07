@@ -123,6 +123,16 @@ select t.fails($$select public.request_completion(t.get('booking1'), null, null,
 -- ── Completion request, 48h countdown, auto release
 select t.as_user('b0000000-0000-4000-8000-00000000000b');
 select t.fails($$select public.complete_job(t.get('booking1'))$$, 'only the customer', 'worker cannot mark complete');
+select t.fails($$select public.request_completion(t.get('booking1'), 'All done', null, null, null)$$, 'start the job first', 'completion needs the job to be started');
+select public.request_start(t.get('booking1'));
+select public.request_start(t.get('booking1'));
+select t.ok(public.get_booking(t.get('booking1'))->>'startRequestedBy' = 'b0000000-0000-4000-8000-00000000000b', 'worker asks to start (asking twice is harmless)');
+select t.fails($$select public.confirm_start(t.get('booking1'))$$, 'waiting for the other person', 'cannot confirm your own start request');
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select public.confirm_start(t.get('booking1'));
+select t.ok(public.get_booking(t.get('booking1'))->>'status' = 'in_progress' and public.get_booking(t.get('booking1'))->>'startedAt' is not null, 'customer confirms: job in progress with a start time');
+select t.fails($$select public.cancel_booking(t.get('booking1'), 'changed my mind')$$, 'already started', 'a started job cannot be cancelled');
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
 select public.request_completion(t.get('booking1'), 'All done, photos attached.', null, null, null);
 select t.ok(public.get_booking(t.get('booking1'))->>'status' = 'completion_requested', 'completion requested');
 select t.ok((public.get_booking(t.get('booking1'))->>'autoReleaseAt')::timestamptz between now() + interval '47 hours' and now() + interval '49 hours', '48-hour release timestamp set on the server');
@@ -241,6 +251,10 @@ select t.set('capp', t.get('demoapp')::text);  -- applied above, before the refr
 select t.set('cbook', public.demo_act('d0000000-0000-4000-8000-000000000005', jsonb_build_object('type','select_and_pay','applicationId',t.get('capp')))::text);
 select t.ok(public.get_booking(t.get('cbook'))->>'status' = 'confirmed', 'demo customer can book the tester');
 select t.ok(jsonb_array_length(public.demo_state()->'bookings') = 1, 'demo state lists the demo booking');
+select public.request_start(t.get('cbook'));
+select t.ok((public.demo_state()->'bookings'->0->>'startRequestedAt') is not null, 'demo state shows the start request');
+select public.demo_act('d0000000-0000-4000-8000-000000000005', jsonb_build_object('type','confirm_start','bookingId',t.get('cbook')));
+select t.ok(public.get_booking(t.get('cbook'))->>'status' = 'in_progress', 'demo customer confirms the start');
 select public.demo_reset();
 select t.ok(jsonb_array_length(public.list_applicants(t.get('cjob'))) = 0, 'reset removes demo applicants');
 select t.ok(jsonb_array_length(public.demo_state()->'bookings') = 0, 'reset removes demo bookings');
@@ -260,6 +274,241 @@ select t.fails($$insert into storage.objects (bucket_id, name) values ('public-m
 insert into storage.objects (bucket_id, name) values ('private-media', 'b0000000-0000-4000-8000-00000000000b/messages/secret.pdf');
 select t.as_user('c0000000-0000-4000-8000-00000000000c');
 select t.ok((select count(*) from storage.objects where bucket_id = 'private-media') = 0, 'private files are hidden from other users');
+
+-- ══ Beta 2.0 — phase 2: multi-day jobs and chat archive ══
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.set('mdraft', public.save_draft(jsonb_build_object(
+  'title', 'Repaint a three-room flat', 'categoryId', 'other', 'description', 'Three rooms, paint and rollers provided, two coats.',
+  'mode', 'in_person', 'locality', 'Mosta', 'address', '4, Demo Road, Mosta', 'scheduleType', 'scheduled',
+  'scheduledAt', (date_trunc('day', now()) + interval '3 days 8 hours')::text, 'endAt', (date_trunc('day', now()) + interval '5 days 8 hours')::text,
+  'dailyMinutes', 360, 'durationMinutes', 5, 'scheduleNotes', '  Mornings only  ', 'priceCents', 45000, 'pricing', 'fixed', 'step', 5))::text);
+select t.ok((public.get_draft(t.get('mdraft'))->>'durationMinutes')::int = 1080, 'multi-day total computed on the server (3 days × 6 h)');
+select t.ok(public.get_draft(t.get('mdraft'))->>'scheduleNotes' = 'Mornings only', 'scheduling requirements saved');
+select t.set('mjob', public.publish_draft(t.get('mdraft'))::text);
+select t.ok((public.get_job(t.get('mjob'))->>'dailyMinutes')::int = 360 and public.get_job(t.get('mjob'))->>'endAt' is not null, 'multi-day job keeps end date and hours per day');
+select t.fails($$select public.publish_draft(public.save_draft(jsonb_build_object('title', 'Multi asap job', 'categoryId', 'other', 'description', 'Something that takes a few days.',
+  'mode', 'remote', 'scheduleType', 'asap', 'endAt', (now() + interval '3 days')::text, 'dailyMinutes', 240, 'durationMinutes', 720, 'priceCents', 2000, 'pricing', 'fixed', 'step', 5)))$$,
+  'start date', 'multi-day jobs need a start date');
+select t.fails($$select public.publish_draft(public.save_draft(jsonb_build_object('title', 'Very long job', 'categoryId', 'other', 'description', 'Something that takes many days.',
+  'mode', 'remote', 'scheduleType', 'scheduled', 'scheduledAt', (now() + interval '1 day')::text, 'endAt', (now() + interval '21 days')::text,
+  'dailyMinutes', 240, 'durationMinutes', 720, 'priceCents', 2000, 'pricing', 'fixed', 'step', 5)))$$,
+  '14 days', 'multi-day jobs limited to 14 days');
+select t.fails($$select public.publish_draft(public.save_draft(jsonb_build_object('title', 'Too many hours', 'categoryId', 'other', 'description', 'Something that takes a few days.',
+  'mode', 'remote', 'scheduleType', 'scheduled', 'scheduledAt', (now() + interval '1 day')::text, 'endAt', (now() + interval '3 days')::text,
+  'dailyMinutes', 900, 'durationMinutes', 2700, 'priceCents', 2000, 'pricing', 'fixed', 'step', 5)))$$,
+  '12 hours', 'hours per day limited');
+select public.delete_draft((x->>'id')::uuid) from jsonb_array_elements(public.list_drafts()) x;
+select public.edit_job(t.get('mjob'), jsonb_build_object('scheduleNotes', 'Afternoons only'));
+select t.ok((public.get_job(t.get('mjob'))->>'termsVersion')::int = 2, 'changing scheduling requirements is a material change');
+
+-- Archive: booking1 (Anna hired Ben) is completed.
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.set('conv1', public.get_booking(t.get('booking1'))->>'conversationId');
+select t.ok((public.get_conversation(t.get('conv1'))->'conversation'->>'canArchive')::boolean, 'completed chat can be archived');
+select public.archive_conversation(t.get('conv1'));
+select t.ok((public.get_conversation(t.get('conv1'))->'conversation'->>'archived')::boolean, 'worker archived the chat');
+select t.ok(jsonb_array_length(public.get_conversation(t.get('conv1'))->'messages') >= 3, 'archiving keeps every message');
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.ok(not (public.get_conversation(t.get('conv1'))->'conversation'->>'archived')::boolean, 'archive is per person');
+select pg_sleep(0.01);
+select public.send_message(t.get('conv1'), 'Thanks again!', null, null, null);
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.ok(not (public.get_conversation(t.get('conv1'))->'conversation'->>'archived')::boolean, 'new message brings the chat back to Active');
+select public.archive_conversation(t.get('conv1'));
+select pg_sleep(0.01);
+select public.restore_conversation(t.get('conv1'));
+select t.ok(not (public.get_conversation(t.get('conv1'))->'conversation'->>'archived')::boolean, 'restore moves it back');
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+reset role;
+update public.bookings set completed_at = now() - interval '8 days' where id = (select v::uuid from t.vars where k = 'booking1');
+update public.messages set created_at = now() - interval '9 days' where conversation_id = (select v::uuid from t.vars where k = 'conv1');
+set role authenticated;
+select t.ok((public.get_conversation(t.get('conv1'))->'conversation'->>'archived')::boolean, 'completed chat auto-archives after 7 days');
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.ok(not (public.get_conversation(t.get('conv1'))->'conversation'->>'archived')::boolean, 'a restored chat is not auto-archived again');
+select t.as_user('c0000000-0000-4000-8000-00000000000c');
+select t.fails($$select public.archive_conversation(t.get('conv1'))$$, 'not found', 'outsiders cannot archive someone else''s chat');
+select t.ok((select count(*) from public.conversation_user_state) = 0, 'archive state is not readable directly');
+
+
+-- ══ Beta 2.0 — phase 3: start job, review tags and disputes, safety reports ══
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.set('sjob', public.publish_draft(public.save_draft(jsonb_build_object(
+  'title', 'Assemble a wardrobe', 'categoryId', 'assembly', 'description', 'Flat-pack wardrobe, all parts and tools provided.',
+  'mode', 'in_person', 'locality', 'Mosta', 'address', '6, Demo Road, Mosta', 'scheduleType', 'flexible',
+  'durationMinutes', 120, 'priceCents', 4000, 'pricing', 'fixed', 'step', 5)))::text);
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.set('sapp', public.apply_to_job(t.get('sjob'), null, null, 1)::text);
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.set('sbook', public.confirm_payment((public.start_checkout(t.get('sapp'), 'ks')->>'id')::uuid, 'succeed')->>'bookingId');
+select t.fails($$select public.confirm_start(t.get('sbook'))$$, 'nobody has asked', 'cannot confirm a start nobody asked for');
+select public.request_start(t.get('sbook'));
+select t.as_user('c0000000-0000-4000-8000-00000000000c');
+select t.fails($$select public.request_start(t.get('sbook'))$$, 'access', 'outsiders cannot start a job');
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select public.request_start(t.get('sbook'));
+select t.ok(public.get_booking(t.get('sbook'))->>'status' = 'in_progress', 'the other person tapping Start confirms the start');
+select t.fails($$select public.end_session(t.get('sbook'))$$, 'multi-day', 'single-day jobs have no daily sessions');
+select t.ok(exists (select 1 from jsonb_array_elements(public.list_working()) x where x->'booking'->>'status' = 'in_progress'), 'My jobs shows the job in progress');
+
+-- Safety report (kept private to the reporter and the founder)
+select t.fails($$select public.report_safety(t.get('sbook'), 'nonsense', '')$$, 'choose what happened', 'safety report needs a category');
+select public.report_safety(t.get('sbook'), 'unsafe_conditions', 'Loose floor tiles near the stairs.');
+select t.ok(jsonb_array_length(public.get_booking(t.get('sbook'))->'mySafetyReports') = 1
+  and public.get_booking(t.get('sbook'))->'mySafetyReports'->0->>'category' = 'unsafe_conditions', 'reporter sees their safety report');
+select t.ok((select (x->>'hasOpenIssue')::boolean from jsonb_array_elements(public.list_conversations()) x where x->>'bookingId' = t.get('sbook')::text), 'open safety report keeps the chat in Active');
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.ok(jsonb_array_length(public.get_booking(t.get('sbook'))->'mySafetyReports') = 0, 'the other person does not see the report');
+select t.set('srep', (select x->>'id' from jsonb_array_elements(public.admin_overview()->'reports') x where x->>'kind' = 'safety' and x->>'status' = 'open' limit 1));
+select public.admin_close_report(t.get('srep'), 'Spoke to both people.');
+select t.ok((select x->>'status' from jsonb_array_elements(public.admin_overview()->'reports') x where x->>'id' = t.get('srep')::text) = 'closed', 'admin closes the report');
+
+-- Completion and reviews with tags
+select public.complete_job(t.get('sbook'));
+select t.fails($$select public.submit_review(t.get('sbook'), 5, null, array['late'])$$, 'doesn’t match your rating', 'negative tags not allowed with five stars');
+select t.fails($$select public.submit_review(t.get('sbook'), 5, null, array['clear_instructions'])$$, 'doesn’t match', 'customer tags cannot describe a worker');
+select t.fails($$select public.submit_review(t.get('sbook'), 4, null, array['on_time','on_time'])$$, 'only once', 'no duplicate tags');
+select public.submit_review(t.get('sbook'), 5, null, array['on_time', 'would_hire_again']);
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select public.submit_review(t.get('sbook'), 2, 'Kept adding extra jobs on the day.', array['unreasonable_requests']);
+select t.ok(public.get_booking(t.get('sbook'))->'review'->'theirReview'->'tags' = '["on_time", "would_hire_again"]'::jsonb, 'tags published with the review');
+select t.ok(public.get_profile_details('b0000000-0000-4000-8000-00000000000b')->'highlights' = '[]'::jsonb, 'no highlights without enough reviews');
+select t.ok(jsonb_array_length(public.get_profile_details('d0000000-0000-4000-8000-000000000001')->'highlights') >= 1, 'demo people with several tagged reviews show highlights');
+
+-- Review disputes: Anna disputes Ben's 2-star review of her
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.set('rev', public.get_booking(t.get('sbook'))->'review'->'theirReview'->>'id');
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.fails($$select public.dispute_review(t.get('rev'), 'false', 'Disputing a review I wrote myself.', null)$$, 'reviews about you', 'only the person reviewed can dispute');
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.fails($$select public.dispute_review(t.get('rev'), 'false', 'Too short', null)$$, 'at least 20', 'explanation required');
+select t.fails($$select public.dispute_review(t.get('rev'), 'false', 'Evidence from someone else''s folder.', 'private-media/b0000000-0000-4000-8000-00000000000b/x.pdf')$$, 'attach the evidence again', 'evidence must be the disputer''s own upload');
+select public.dispute_review(t.get('rev'), 'false', 'There were no extra jobs; the chat shows the agreed list.', null);
+select t.ok(public.get_booking(t.get('sbook'))->'review'->'theirReviewDispute'->>'status' = 'submitted', 'dispute submitted');
+select t.fails($$select public.dispute_review(t.get('rev'), 'other', 'Trying a second time with another reason.', null)$$, 'already disputed', 'no duplicate disputes');
+select t.set('rd', public.get_booking(t.get('sbook'))->'review'->'theirReviewDispute'->>'id');
+select public.admin_review_dispute(t.get('rd'), 'start', '', null);
+select t.ok(public.get_booking(t.get('sbook'))->'review'->'theirReviewDispute'->>'status' = 'under_review', 'admin marks it under review');
+select t.ok((public.get_profile_details('a0000000-0000-4000-8000-00000000000a')->'stats'->'customerRating'->>'count')::int >= 1, 'the review counts while under review');
+select public.admin_review_dispute(t.get('rd'), 'remove', 'Not supported by the messages.', null);
+select t.ok(public.get_booking(t.get('sbook'))->'review'->>'theirReview' is null
+  and public.get_booking(t.get('sbook'))->'review'->'theirReviewDispute'->>'outcome' = 'removed', 'admin removes the review; the outcome is recorded');
+select t.ok(not exists (select 1 from jsonb_array_elements(public.get_profile_details('a0000000-0000-4000-8000-00000000000a')->'reviews') x where x->>'id' = t.get('rev')::text), 'a removed review no longer appears on the profile');
+select t.fails($$select public.admin_review_dispute(t.get('rd'), 'keep', 'Changed my mind.', null)$$, 'already been decided', 'a decided dispute cannot be reopened');
+select t.ok(exists (select 1 from jsonb_array_elements(public.admin_overview()->'reviewDisputes') x where x->>'id' = t.get('rd')::text and (x->>'reviewRemoved')::boolean), 'admin keeps a record of the dispute');
+reset role;
+select t.ok((select count(*) from public.reviews where id = (select v::uuid from t.vars where k = 'rev')) = 1, 'removed reviews are hidden, never deleted');
+set role authenticated;
+select t.as_user('c0000000-0000-4000-8000-00000000000c');
+select t.fails($$select public.admin_review_dispute(t.get('rd'), 'keep', 'x', null)$$, 'founder', 'only the admin decides review disputes');
+select t.ok((select count(*) from public.review_disputes) = 0, 'review disputes are not readable directly');
+
+-- ══ Beta 2.0 — phase 4: ASAP completion bonus (simulated) ══
+reset role;
+create function t.bonus_job(p_title text, p_extra jsonb) returns uuid language sql as $$
+  select public.publish_draft(public.save_draft(jsonb_build_object(
+    'title', p_title, 'categoryId', 'gardening', 'description', 'Trim the hedge and bag the clippings, tools provided.',
+    'mode', 'in_person', 'locality', 'Mosta', 'address', '8, Demo Road, Mosta', 'scheduleType', 'asap',
+    'durationMinutes', 120, 'priceCents', 4000, 'pricing', 'fixed', 'step', 5) || p_extra)) $$;
+grant execute on function t.bonus_job(text, jsonb) to authenticated;
+set role authenticated;
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.fails($$select t.bonus_job('Bonus scheduled', jsonb_build_object('scheduleType', 'scheduled', 'scheduledAt', now() + interval '3 days', 'bonusCents', 1000, 'bonusWindowMinutes', 180))$$, 'only be added to asap', 'bonus only on ASAP jobs');
+select t.fails($$select t.bonus_job('Bonus moving', '{"categoryId":"moving","bonusCents":1000,"bonusWindowMinutes":180}')$$, 'moving and lifting', 'no speed bonus on moving and lifting');
+select t.fails($$select t.bonus_job('Bonus too big', '{"bonusCents":2500,"bonusWindowMinutes":180}')$$, 'at most half', 'bonus at most half the payment');
+select t.fails($$select t.bonus_job('Bonus too small', '{"bonusCents":100,"bonusWindowMinutes":180}')$$, 'at least €2.00', 'bonus at least €2');
+select t.fails($$select t.bonus_job('Bonus short window', '{"bonusCents":1000,"bonusWindowMinutes":60}')$$, 'at least as long', 'time limit covers the estimated duration');
+select t.fails($$select t.bonus_job('Bonus no window', '{"bonusCents":1000}')$$, 'both the bonus amount', 'bonus needs a time limit');
+select t.set('bj1', t.bonus_job('Hedge trim ASAP', '{"bonusCents":1000,"bonusWindowMinutes":180}')::text);
+select t.ok((public.get_job(t.get('bj1'))->>'bonusCents')::int = 1000 and (public.get_job(t.get('bj1'))->>'bonusWindowMinutes')::int = 180, 'job shows the bonus and time limit');
+select t.set('bj2', t.bonus_job('Hedge trim ASAP two', '{"bonusCents":1000,"bonusWindowMinutes":180}')::text);
+select t.set('bj3', t.bonus_job('Hedge trim ASAP three', '{"bonusCents":1000,"bonusWindowMinutes":180}')::text);
+select t.set('bj4', t.bonus_job('Hedge trim ASAP four', '{"bonusCents":1000,"bonusWindowMinutes":180}')::text);
+select t.set('bj5', t.bonus_job('Hedge trim negotiable', '{"pricing":"negotiable","bonusCents":2000,"bonusWindowMinutes":180}')::text);
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.set('ba1', public.apply_to_job(t.get('bj1'), null, null, 1)::text);
+select t.set('ba2', public.apply_to_job(t.get('bj2'), null, null, 1)::text);
+select t.set('ba3', public.apply_to_job(t.get('bj3'), null, null, 1)::text);
+select t.set('ba4', public.apply_to_job(t.get('bj4'), null, null, 1)::text);
+select t.set('ba5', public.apply_to_job(t.get('bj5'), 2500, 'Smaller hedge than it looks.', 1)::text);
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+-- Checkout: both amounts secured, fee on the most payable.
+select t.set('bp1', public.start_checkout(t.get('ba1'), 'kb1')->>'id');
+select t.ok((public.start_checkout(t.get('ba1'), 'kb1')->>'bonusCents')::int = 1000, 'checkout secures the bonus separately');
+select t.ok((public.start_checkout(t.get('ba1'), 'kb1')->>'feeCents')::int = 400, 'fee is 8% of €40 + €10 bonus = €4.00');
+select t.ok((public.start_checkout(t.get('ba1'), 'kb1')->>'totalCents')::int = 5400, 'total secured is €54.00');
+select t.set('bb1', public.confirm_payment(t.get('bp1'), 'succeed')->>'bookingId');
+select t.ok(public.get_booking(t.get('bb1'))->>'bonusStatus' = 'pending', 'bonus is pending after booking');
+select t.ok((public.get_booking(t.get('bb1'))->>'bonusFeeCents')::int = 80, 'bonus share of the fee is €0.80');
+select t.ok((public.get_booking(t.get('bb1'))->>'amountCents')::int = 4000, 'standard payment is unchanged');
+select t.ok((public.get_booking(t.get('bb1'))->>'bonusDeadline')::timestamptz between now() + interval '179 minutes' and now() + interval '181 minutes', 'deadline is 3 hours after the booking');
+select t.fails($$select public.start_checkout(t.get('ba5'), 'kb5')$$, 'more than half the agreed payment', 'bonus may not exceed half an agreed lower payment');
+-- Earned: completion requested on time, customer confirms late.
+select public.request_start(t.get('bb1'));
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select public.confirm_start(t.get('bb1'));
+select public.request_completion(t.get('bb1'), 'Done.', null, null, null);
+select t.ok(public.get_booking(t.get('bb1'))->>'bonusStatus' = 'earned', 'bonus earned when completion is requested in time');
+reset role;
+update public.bookings set bonus_deadline = now() - interval '2 hours' where id = (select v::uuid from t.vars where k = 'bb1');
+select public.run_due_tasks();
+set role authenticated;
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select public.complete_job(t.get('bb1'));
+select t.ok(public.get_booking(t.get('bb1'))->>'bonusStatus' = 'released', 'a slow confirmation does not cost the worker the bonus');
+select t.ok((public.get_booking(t.get('bb1'))->'payout'->>'releasedCents')::int = 5000, 'payment and bonus released together');
+-- Missed: time limit passes, worker disputes, admin pays.
+select t.set('bb2', public.confirm_payment((public.start_checkout(t.get('ba2'), 'kb2')->>'id')::uuid, 'succeed')->>'bookingId');
+select public.request_start(t.get('bb2'));
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select public.confirm_start(t.get('bb2'));
+reset role;
+update public.bookings set bonus_deadline = now() - interval '1 minute' where id = (select v::uuid from t.vars where k = 'bb2');
+select public.run_due_tasks();
+set role authenticated;
+select t.ok(public.get_booking(t.get('bb2'))->>'bonusStatus' = 'missed', 'bonus missed once the time limit passes');
+select public.request_completion(t.get('bb2'), 'Done.', null, null, null);
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select public.complete_job(t.get('bb2'));
+select t.ok((public.get_booking(t.get('bb2'))->'payout'->>'releasedCents')::int = 4000, 'standard payment still released in full');
+select t.ok(public.get_booking(t.get('bb2'))->>'bonusRefundAt' is not null, 'withheld bonus is held before the refund');
+select t.fails($$select public.dispute_bonus(t.get('bb2'), 'I want it back please')$$, 'only the worker', 'customer cannot dispute the bonus');
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.fails($$select public.dispute_bonus(t.get('bb2'), 'short')$$, 'at least 10', 'bonus dispute needs a reason');
+select public.dispute_bonus(t.get('bb2'), 'The customer was not home when I arrived.');
+select t.ok(public.get_booking(t.get('bb2'))->>'bonusStatus' = 'disputed', 'worker disputes the withheld bonus');
+select t.fails($$select public.admin_resolve_bonus(t.get('bb2'), 'pay', 'ok')$$, 'founder', 'only the admin decides bonus disputes');
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.ok(exists (select 1 from jsonb_array_elements(public.admin_overview()->'bookings') x where x->>'id' = t.get('bb2')::text and x->>'bonusStatus' = 'disputed'), 'admin sees the bonus dispute');
+select public.admin_resolve_bonus(t.get('bb2'), 'pay', 'Delay was caused by the customer.');
+select t.ok(public.get_booking(t.get('bb2'))->>'bonusStatus' = 'released' and (public.get_booking(t.get('bb2'))->'payout'->>'releasedCents')::int = 5000, 'admin pays the disputed bonus');
+select t.fails($$select public.admin_resolve_bonus(t.get('bb2'), 'refund', 'Changed my mind.')$$, 'isn’t under dispute', 'a decided bonus cannot be decided again');
+-- Missed and not disputed: refunded after the hold.
+select t.set('bb3', public.confirm_payment((public.start_checkout(t.get('ba3'), 'kb3')->>'id')::uuid, 'succeed')->>'bookingId');
+select public.request_start(t.get('bb3'));
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select public.confirm_start(t.get('bb3'));
+reset role;
+update public.bookings set bonus_deadline = now() - interval '1 minute' where id = (select v::uuid from t.vars where k = 'bb3');
+set role authenticated;
+select public.request_completion(t.get('bb3'), 'Done.', null, null, null);
+select t.ok(public.get_booking(t.get('bb3'))->>'bonusStatus' = 'missed', 'late completion request misses the bonus');
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select public.complete_job(t.get('bb3'));
+reset role;
+update public.bookings set bonus_refund_at = now() - interval '1 minute' where id = (select v::uuid from t.vars where k = 'bb3');
+select public.run_due_tasks();
+set role authenticated;
+select t.ok(public.get_booking(t.get('bb3'))->>'bonusStatus' = 'refunded', 'unearned bonus refunded after the hold');
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.fails($$select public.dispute_bonus(t.get('bb3'), 'Please pay the bonus.')$$, 'no withheld bonus', 'cannot dispute after the refund');
+-- Cancelling refunds the bonus with the payment.
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.set('bb4', public.confirm_payment((public.start_checkout(t.get('ba4'), 'kb4')->>'id')::uuid, 'succeed')->>'bookingId');
+select public.cancel_booking(t.get('bb4'), 'Plans changed');
+select t.ok(public.get_booking(t.get('bb4'))->>'bonusStatus' = 'refunded', 'cancelling refunds the bonus');
+-- Existing jobs without a bonus are unaffected.
+select t.ok(public.get_booking(t.get('sbook'))->>'bonusStatus' = 'none' and (public.get_booking(t.get('sbook'))->>'bonusCents')::int = 0, 'bookings without a bonus show none');
 
 -- ── Blocking and account deletion
 select t.as_user('b0000000-0000-4000-8000-00000000000b');

@@ -6,6 +6,8 @@ Odd Job is a Malta marketplace for small everyday jobs. One account can both **p
 
 > **Beta rules:** no real money moves, ever. Payments, refunds and payouts are simulated. There is no ID, email or SMS verification, and no bank details are collected.
 
+> **Version: Beta 2.0** — see [CHANGELOG.md](CHANGELOG.md) for what's new (themes and text sizes, calendar, multi-day jobs, Start job and the on-job screen, safety tools, review tags and disputes, the ASAP completion bonus, and updates that arrive without reinstalling).
+
 > 📱 **Working only from an iPhone?** Follow **[DEPLOY_FROM_IPHONE.md](DEPLOY_FROM_IPHONE.md)** instead. It puts Odd Job online as a free web app at **https://aidenmifsud2004.github.io/Odd-job-app/** that you and your friends can add to the home screen. No computer needed.
 
 ---
@@ -188,4 +190,6 @@ npm run gen:seed       # regenerate supabase/seed.sql and supabase/setup.sql aft
 | [DEPLOY_FROM_IPHONE.md](DEPLOY_FROM_IPHONE.md) | Put the web app online and connect Supabase, step by step, from an iPhone |
 | [BETA_TESTING.md](BETA_TESTING.md) | Guide for testers |
 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | What is not finished or not yet verified |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
+| [ACCESSIBILITY.md](ACCESSIBILITY.md) | Contrast, colour-vision and text-size review |
 | [CLAUDE.md](CLAUDE.md) | Instructions for AI coding assistants working on this project |

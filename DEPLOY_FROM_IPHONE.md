@@ -62,7 +62,14 @@ At this point the app works in **demo mode**: your data stays on your phone, and
 4. Tap inside the editor, press and hold → **Paste**.
 5. Tap **Run**. You should see **"Success. No rows returned"**. It may also show a few harmless notices.
 
-> **Already ran `setup.sql` before December's picture update?** Don't run it again. Instead open **supabase/migrations/20261206000004_job_photos_demo_refresh.sql** in the same way, copy it, paste it into a new query and tap **Run**. It only adds the job pictures and the Explore refresh. Running it twice is harmless.
+> **Already ran `setup.sql` before?** Don't run it again. Instead, add only the updates you're missing, **one at a time, in this order**. For each file: open it on GitHub in the same way, copy it, paste it into a **new query** in the SQL Editor and tap **Run**. Wait for "Success" before the next one.
+>
+> 1. `supabase/migrations/20261206000004_job_photos_demo_refresh.sql`: job pictures and the Explore refresh (skip it if you ran `setup.sql` after 6 December).
+> 2. `supabase/migrations/20261207000005_beta2_calendar_archive_durations.sql`: Beta 2.0 calendar, chat archive and multi-day jobs.
+> 3. `supabase/migrations/20261207000006_beta2_start_reviews_safety.sql`: Beta 2.0 Start job, review tags and disputes, and safety reports.
+> 4. `supabase/migrations/20261207000007_beta2_asap_bonus.sql`: Beta 2.0 ASAP completion bonus.
+>
+> These only *add* things. Existing accounts, jobs, bookings, messages and reviews are kept and keep working. Running a file twice is harmless, so if you're not sure whether you ran one, just run it again. **Run them before merging Beta 2.0** (or straight after), otherwise the new version can't save the new features and shows an error until you do.
 
 If you don't have a project yet: **New project** → name `odd-job-beta` → create a strong database password (save it in your Passwords app; you won't need to share it) → Region **Central EU (Frankfurt)** → **Free** plan → Create, then wait about 2 minutes.
 
@@ -128,7 +135,9 @@ Also send them [BETA_TESTING.md](BETA_TESTING.md).
 
 ## Good to know
 
-- **Updates:** every time new code is merged into `main`, the app rebuilds itself. People get the new version the next time they open it (close and reopen if needed).
+- **Updates (no reinstalling):** every time new code is merged into `main`, the app rebuilds itself (about 4 minutes). From Beta 2.0 on, the app checks for a new version whenever it's opened or brought back to the screen. If it's just been opened (or was in the background for 5+ minutes), it updates by itself. Otherwise a small **"A new version is ready"** banner appears: tap it. Accounts, drafts, settings and demo data on the phone are kept. You never need to delete the home-screen icon.
+  - **The very first time after merging Beta 2.0**, phones still have the old version, which can't check for updates yet. Open Odd Job, then fully close it (swipe up from the bottom and hold, then swipe Odd Job away) and open it again. If it still looks old, wait 10 minutes (GitHub keeps the old page for up to 10 minutes) and try again. After that, updates arrive automatically.
+  - To check which version you have, open **Profile**, tap the gear (Settings) at the top, and scroll to the bottom ("v2.0.0").
 - **Cost:** GitHub Pages and Actions are free for public repositories, and the Supabase Free plan needs no card. Nothing here can charge you.
 - **Supabase free projects pause after about a week with no activity.** If the app suddenly can't connect, open the Supabase dashboard and tap **Restore project**.
 - **The code is public** because the repository is public (that's what keeps Pages free). It contains no secrets — the two values in Step 8 are designed to be public, and all data is protected by the database's security rules. If you later make the repository private, GitHub Pages needs a paid plan. Ask me and I'll move hosting to another free service.

@@ -70,6 +70,9 @@ Ionicons **outline** style everywhere (filled only for the active tab and stars)
 - **Sheets:** bottom sheets for sort, filters, location and offers — drag handle, title, close button, sticky footer actions.
 - **Footers:** primary actions sit in a sticky footer above the safe area.
 - **Lists:** compact job cards (icon tile · title · category · duration · markers · price + pricing type).
+- **Conditional money (ASAP bonus):** always a separate line from the guaranteed payment, labelled "(guaranteed)" and "(conditional)" or "only if completed within …". Cards show it discreetly as small "+€10 bonus" text under the price; job details, apply, checkout and the booking show the full conditions (`BonusInfo`, `BonusStatusLine`). Use the `flash-outline` icon and the normal badge tones; no bright colours or urgency styling.
+- **Progressive disclosure:** optional extras (bonus, multi-day, scheduling notes) stay collapsed behind a "No / Add" choice until the person asks for them.
+- **Update banner:** a small primary-coloured card at the top of the screen ("A new version is ready · Tap to update"), web only.
 
 ## Components
 
@@ -79,7 +82,7 @@ Ionicons **outline** style everywhere (filled only for the active tab and stars)
 
 Every data screen has a **loading** state (spinner), an **error** state (friendly message + "Try again") and an **empty** state (outline icon, short title, one helpful sentence, optional action). Database errors are never shown raw.
 
-Confirmation dialogs are required for: payment, marking a job complete, requesting completion, cancelling a booking, raising a dispute, withdrawing a listing, resetting demo data, deleting the account. Buttons show a spinner and ignore repeated taps while working.
+Confirmation dialogs are required for: payment, starting a job, marking a job complete, requesting completion, cancelling a booking, raising a dispute, disputing a review or a withheld bonus, calling 112, withdrawing a listing, resetting demo data, deleting the account. Buttons show a spinner and ignore repeated taps while working.
 
 ## Voice and copy
 

@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
-import { colors, radius, spacing } from '../../theme/tokens';
+import { colors, radius, spacing, fs } from '../../theme/tokens';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
@@ -86,13 +86,13 @@ export function BetaPill({ onPress }: { onPress?: () => void }) {
   );
 }
 
-export function SegmentedControl<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+export function SegmentedControl<T extends string>({ options, value, onChange, testID }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; testID?: string }) {
   return (
     <View style={styles.segment} accessibilityRole="tablist">
       {options.map((o) => {
         const active = o.value === value;
         return (
-          <Pressable key={o.value} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => onChange(o.value)} style={[styles.segItem, active && styles.segActive]}>
+          <Pressable key={o.value} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => onChange(o.value)} style={[styles.segItem, active && styles.segActive]} testID={testID ? `${testID}-${o.value}` : undefined}>
             <Text style={[styles.segText, active && { color: colors.text }]}>{o.label}</Text>
           </Pressable>
         );
@@ -134,11 +134,11 @@ const styles = StyleSheet.create({
   listRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 14, paddingHorizontal: spacing.lg, minHeight: 52 },
   notice: { flexDirection: 'row', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, alignItems: 'flex-start' },
   beta: { backgroundColor: colors.primarySoft, borderRadius: radius.pill, paddingHorizontal: 7, paddingVertical: 2, marginLeft: 6 },
-  betaText: { fontSize: 10, fontWeight: '800', color: colors.primaryDark, letterSpacing: 0.8 },
+  betaText: { fontSize: fs(12), fontWeight: '800', color: colors.primaryDark, letterSpacing: 0.8 },
   segment: { flexDirection: 'row', backgroundColor: colors.backgroundDeep, borderRadius: radius.pill, padding: 3 },
   segItem: { flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
-  segActive: { backgroundColor: colors.surface, shadowColor: '#30263E', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
-  segText: { fontSize: 14, fontWeight: '600', color: colors.textSecondary },
+  segActive: { backgroundColor: colors.surface, shadowColor: `rgb(${colors.shadowRgb})`, shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  segText: { fontSize: fs(15), fontWeight: '600', color: colors.textSecondary },
   progressSeg: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.border },
   kv: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 5 },
 });

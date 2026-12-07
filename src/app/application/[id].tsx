@@ -7,10 +7,11 @@ import { dateTime, euro } from '../../domain/format';
 import { parseEuroInput, priceBreakdown, validateJobAmount } from '../../domain/pricing';
 import { APPLICATION_STATUS_LABEL } from '../../domain/status';
 import { backend } from '../../services/backend';
+import { conflictMessage } from '../../services/conflicts';
 import { friendlyError } from '../../services/backend/errors';
 import { useApp } from '../../state/AppProvider';
 import { useLoad } from '../../state/useLoad';
-import { colors, radius, spacing } from '../../theme/tokens';
+import { colors, radius, spacing, fs } from '../../theme/tokens';
 
 export default function ApplicationScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -85,7 +86,11 @@ export default function ApplicationScreen() {
   } else if (canWorkerRespond) {
     footer = (
       <>
-        <Button title={`Accept ${euro(a.amountCents)}`} size="lg" full loading={busy} onPress={() => run(() => backend.acceptCounteroffer(a.id), 'Counteroffer accepted')} testID="accept-counter" />
+        <Button title={`Accept ${euro(a.amountCents)}`} size="lg" full loading={busy} onPress={async () => {
+            const clash = await conflictMessage(a.job);
+            if (clash && !(await fb.confirm({ title: 'Scheduling overlap', message: clash, confirmLabel: 'Accept anyway' }))) return;
+            run(() => backend.acceptCounteroffer(a.id), 'Counteroffer accepted');
+          }} testID="accept-counter" />
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <Button title="Revise offer" variant="outline" onPress={() => setOfferOpen(true)} style={{ flex: 1 }} />
           <Button
@@ -140,7 +145,7 @@ export default function ApplicationScreen() {
                   <Text variant="caption">{`${o.byRole === 'customer' ? (isCustomer ? 'You' : a.customer.name) : isCustomer ? a.worker.name : 'You'} · ${i === 0 ? 'applied' : 'offered'}`}</Text>
                   <Text variant="bodyStrong">{euro(o.amountCents)}</Text>
                   {o.message ? <Text variant="body">{o.message}</Text> : null}
-                  <Text variant="caption" style={{ fontSize: 11 }}>{dateTime(o.createdAt)}</Text>
+                  <Text variant="caption" style={{ fontSize: fs(12) }}>{dateTime(o.createdAt)}</Text>
                 </View>
               </View>
             );

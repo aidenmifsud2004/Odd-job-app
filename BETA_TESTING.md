@@ -28,7 +28,8 @@ Tick these off as you go. Each one takes a minute or two.
 - [ ] Open an applicant, look at their profile, and send a **counteroffer**.
 - [ ] **Book** someone. At checkout, first tick **Simulate a failed payment** to see a declined payment, then try again normally.
 - [ ] Check the address now appears on the booking, and **message** the worker — they'll reply.
-- [ ] Tap **Job complete**, then leave a **review**. Notice you can't see their review until you've both reviewed.
+- [ ] Tap **Start job** on the booking (the demo worker confirms), open the **job screen**, then tap **Job complete** and leave a **review** with a few tags. Notice you can't see their review until you've both reviewed.
+- [ ] Post an **ASAP** job with an **ASAP completion bonus** (step 4). Check the bonus is shown separately at checkout and on the booking.
 - [ ] Post a **fixed-price** job and check all applicants apply at your price.
 - [ ] Edit a live job's price and see the existing applications become "Outdated".
 
@@ -37,7 +38,9 @@ Tick these off as you go. Each one takes a minute or two.
 - [ ] Tap the small **refresh** button next to the **Explore** heading to get three new demo jobs (with pictures).
 - [ ] Apply to a demo job. On a negotiable job, try an **alternative offer** with a short explanation.
 - [ ] Wait for the demo customer to respond and book you (usually under a minute — keep the app open).
-- [ ] On the booking, tap **Request completion** (attach a photo if you like). The demo customer confirms shortly after.
+- [ ] Look for a job with a small **"+€ bonus"** and open it to read the bonus conditions.
+- [ ] On the booking, tap **Start job** (the demo customer confirms), open the **job screen** and watch the timer (and the bonus time left, if there is a bonus). Tap **Complete job** to request completion (attach a photo if you like). The demo customer confirms shortly after.
+- [ ] Open **Safety** on the job screen: add a trusted contact and try a check-in reminder.
 - [ ] Check **My jobs → Working** and the **Pending payments** line.
 
 **Edge cases**
@@ -45,6 +48,8 @@ Tick these off as you go. Each one takes a minute or two.
 - [ ] **Cancel** a booking and check the simulated refund.
 - [ ] Use **Profile → Settings → Beta testing tools** to skip the 48-hour countdown and the 7-day review window.
 - [ ] Report or block a user.
+- [ ] Leave a low rating on purpose and then **dispute a review** written about you from the booking.
+- [ ] Look at your **calendar** (My jobs → Calendar) and the **Archived** chats in Inbox.
 
 **With other testers (shared beta only)**
 - [ ] Ask another tester to apply to one of your jobs, negotiate, book them and chat.

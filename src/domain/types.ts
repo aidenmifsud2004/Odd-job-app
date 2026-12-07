@@ -43,6 +43,7 @@ export type ApplicationStatus =
 
 export type BookingStatus =
   | 'confirmed'
+  | 'in_progress'
   | 'completion_requested'
   | 'disputed'
   | 'completed'
@@ -141,8 +142,38 @@ export interface PublicReview {
   role: 'customer_to_worker' | 'worker_to_customer';
   rating: number;
   body: string | null;
+  /** Quick reason tags (ids from domain/reviewTags.ts). */
+  tags: string[];
   jobTitle: string;
   publishedAt: ISODate;
+  /** True when Odd Job amended the text after a review dispute. */
+  amended: boolean;
+}
+
+export type ReviewDisputeReason = 'false' | 'offensive' | 'harassment' | 'unrelated' | 'private' | 'fraud' | 'other';
+export type ReviewDisputeStatus = 'submitted' | 'under_review' | 'resolved' | 'rejected';
+
+export interface ReviewDispute {
+  id: ID;
+  reviewId: ID;
+  raisedBy: ID;
+  reason: ReviewDisputeReason;
+  explanation: string;
+  evidenceUrl: string | null;
+  status: ReviewDisputeStatus;
+  /** kept → status rejected; amended / removed → status resolved. */
+  outcome: 'kept' | 'amended' | 'removed' | null;
+  adminNote: string | null;
+  /** Decided automatically by the beta simulator (only for reviews written by demo people). */
+  simulated: boolean;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export interface ProfileHighlight {
+  role: 'customer_to_worker' | 'worker_to_customer';
+  tag: string;
+  count: number;
 }
 
 export interface ProfileDetails {
@@ -151,6 +182,8 @@ export interface ProfileDetails {
   portfolio: PortfolioItem[];
   stats: ProfileStats;
   reviews: PublicReview[];
+  /** Positive tags mentioned repeatedly (only once there are enough reviews). */
+  highlights: ProfileHighlight[];
 }
 
 /** Lightweight person summary used on cards and lists. */
@@ -172,7 +205,17 @@ export interface JobSummary {
   description: string;
   priceCents: number;
   pricing: PricingType;
+  /** Total estimated working time for the whole job (all days, for multi-day jobs). */
   durationMinutes: number;
+  /** Multi-day jobs: the last working day (same time of day as scheduledAt). Null for single-day jobs. */
+  endAt: ISODate | null;
+  /** Multi-day jobs: working minutes per day. */
+  dailyMinutes: number | null;
+  /** Optional scheduling requirements, e.g. "Mornings only, 08:00–12:00". */
+  scheduleNotes: string | null;
+  /** Optional ASAP completion bonus (simulated), paid only if completed in time. */
+  bonusCents: number | null;
+  bonusWindowMinutes: number | null;
   mode: JobMode;
   locality: string | null;
   scheduleType: ScheduleType;
@@ -256,6 +299,24 @@ export interface BookingSummary {
   amountCents: number;
   feeCents: number;
   totalCents: number;
+  /** Who tapped "Start job" first (the other person confirms). */
+  startRequestedBy: ID | null;
+  startRequestedAt: ISODate | null;
+  /** When both confirmed the start (status became in_progress). */
+  startedAt: ISODate | null;
+  /** Current work session (multi-day jobs can end a day's session). Null while paused. */
+  sessionStartedAt: ISODate | null;
+  sessionsCompleted: number;
+  /** ASAP completion bonus secured at checkout (0 = none). */
+  bonusCents: number;
+  /** The part of the booking fee that belongs to the bonus (refunded with it). */
+  bonusFeeCents: number;
+  bonusDeadline: ISODate | null;
+  bonusStatus: import('./bonus').BonusStatus;
+  /** A bonus that wasn't earned is refunded at this time unless the worker disputes it. */
+  bonusRefundAt: ISODate | null;
+  bonusDisputeReason: string | null;
+  bonusNote: string | null;
   completionRequestedAt: ISODate | null;
   autoReleaseAt: ISODate | null;
   completedAt: ISODate | null;
@@ -272,6 +333,8 @@ export interface Payment {
   customerId: ID;
   workerId: ID;
   amountCents: number;
+  /** Conditional ASAP bonus secured with the payment (0 = none). */
+  bonusCents: number;
   feeCents: number;
   totalCents: number;
   status: PaymentStatus;
@@ -308,9 +371,11 @@ export interface Dispute {
 export interface MyReviewState {
   canReview: boolean;
   submitted: boolean;
-  myReview: { rating: number; body: string | null } | null;
+  myReview: { rating: number; body: string | null; tags: string[] } | null;
   /** The other party's review, once published. */
   theirReview: PublicReview | null;
+  /** The viewer's dispute about the review they received, if any. */
+  theirReviewDispute: ReviewDispute | null;
   theirSubmitted: boolean;
   windowClosed: boolean;
 }
@@ -325,6 +390,8 @@ export interface BookingDetails extends BookingSummary {
   dispute: Dispute | null;
   conversationId: ID | null;
   review: MyReviewState;
+  /** Safety concerns the viewer reported about this booking. */
+  mySafetyReports: { id: ID; category: string; status: 'open' | 'closed'; createdAt: ISODate }[];
 }
 
 export interface HiringItem {
@@ -353,6 +420,13 @@ export interface Conversation {
   lastMessageAt: ISODate | null;
   unreadCount: number;
   locked: boolean;
+  bookingStatus: BookingStatus;
+  /** Archived for this person only (manually, or automatically 7 days after completion). */
+  archived: boolean;
+  /** Completed or cancelled bookings with nothing unresolved can be archived by hand. */
+  canArchive: boolean;
+  /** An open dispute (or, from Beta 2.0, an open safety report) keeps the chat in Active. */
+  hasOpenIssue: boolean;
 }
 
 export interface Message {
@@ -392,6 +466,12 @@ export interface JobDraftInput {
   scheduledAt: ISODate | null;
   deadline: ISODate | null;
   durationMinutes: number | null;
+  endAt: ISODate | null;
+  dailyMinutes: number | null;
+  scheduleNotes: string | null;
+  /** Optional ASAP completion bonus (simulated), paid only if completed in time. */
+  bonusCents: number | null;
+  bonusWindowMinutes: number | null;
   priceCents: number | null;
   pricing: PricingType | null;
   step: number;
@@ -419,7 +499,8 @@ export interface AdminOverview {
   payments: (Payment & { jobTitle: string })[];
   simulatedFeesCollectedCents: number;
   disputes: (Dispute & { jobTitle: string; raisedByName: string; amountCents: number })[];
-  reports: { id: ID; reporterName: string; targetType: string; targetId: ID; reason: string; createdAt: ISODate }[];
+  reports: { id: ID; reporterName: string; targetType: string; targetId: ID; reason: string; createdAt: ISODate; kind: 'general' | 'safety'; bookingId: ID | null; status: 'open' | 'closed' }[];
+  reviewDisputes: (ReviewDispute & { reviewRating: number; reviewBody: string | null; reviewTags: string[]; reviewerName: string; raisedByName: string; jobTitle: string; reviewRemoved: boolean })[];
   demoCounts: { demoJobs: number; demoApplications: number; demoBookings: number };
   categories: Category[];
   settings: PlatformSettings;

@@ -1,12 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { PersonRow } from '../../components/PersonRow';
+import { BonusInfo } from '../../components/BonusInfo';
 import { ReviewList } from '../../components/ReviewList';
 import { jobCoverUri } from '../../domain/jobImages';
 import { Badge, Button, Card, ErrorState, Header, IconButton, InfoRow, Loading, Notice, Screen, Section, SmartImage, Text, useFeedback } from '../../components/ui';
 import { categoryName } from '../../domain/categories';
-import { duration, euro, timeAgo } from '../../domain/format';
+import { euro, timeAgo } from '../../domain/format';
 import { scheduleText } from '../../domain/schedule';
+import { jobDurationLong } from '../../domain/duration';
 import { APPLICATION_STATUS_LABEL, JOB_STATUS_LABEL } from '../../domain/status';
 import { backend } from '../../services/backend';
 import { friendlyError } from '../../services/backend/errors';
@@ -76,6 +78,7 @@ export default function JobDetailsScreen() {
         <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
           <Badge label={categoryName(categories, job.categoryId)} tone="primary" />
           {job.scheduleType === 'asap' ? <Badge label="ASAP" tone="warning" icon="flash-outline" /> : null}
+          {job.endAt ? <Badge label="Multi-day" tone="primary" icon="calendar-number-outline" /> : null}
           {job.status !== 'open' ? <Badge label={JOB_STATUS_LABEL[job.status].label} tone={JOB_STATUS_LABEL[job.status].tone} /> : null}
           {job.isDemo ? <Badge label="Demo listing" tone="muted" /> : null}
         </View>
@@ -84,6 +87,10 @@ export default function JobDetailsScreen() {
           <Text variant="priceLarge">{euro(job.priceCents)}</Text>
           <Text variant="label">{job.pricing === 'fixed' ? 'Fixed price' : 'Negotiable · offers welcome'}</Text>
         </View>
+        {job.endAt ? <Text variant="caption" color={colors.text}>One total payment for the whole multi-day job, not a daily rate.</Text> : null}
+        {job.bonusCents && job.bonusWindowMinutes ? (
+          <BonusInfo priceCents={job.priceCents} bonusCents={job.bonusCents} windowMinutes={job.bonusWindowMinutes} viewer={job.isOwner ? 'customer' : 'worker'} style={{ marginTop: spacing.sm }} />
+        ) : null}
         {job.publishedAt ? <Text variant="caption">{`Posted ${timeAgo(job.publishedAt)}`}</Text> : null}
       </View>
 
@@ -109,7 +116,8 @@ export default function JobDetailsScreen() {
       </Section>
 
       <Card style={{ marginTop: spacing.lg, paddingVertical: spacing.xs }}>
-        <InfoRow icon="time-outline" label="Estimated duration" value={duration(job.durationMinutes)} />
+        <InfoRow icon="time-outline" label="Estimated duration" value={jobDurationLong(job)} />
+        {job.scheduleNotes ? <InfoRow icon="list-outline" label="Scheduling requirements" value={job.scheduleNotes} /> : null}
         <InfoRow icon="calendar-outline" label="When" value={scheduleText(job)} />
         <InfoRow
           icon={job.mode === 'remote' ? 'laptop-outline' : 'location-outline'}

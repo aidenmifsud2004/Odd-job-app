@@ -8,7 +8,7 @@ import { backend } from '../services/backend';
 import { useApp } from '../state/AppProvider';
 import { loadPrefs, mutedTypes } from '../state/notificationPrefs';
 import { useLoad } from '../state/useLoad';
-import { colors, spacing } from '../theme/tokens';
+import { colors, spacing, fs } from '../theme/tokens';
 
 const ICONS: Partial<Record<NotificationType, string>> = {
   application_new: 'person-add-outline',
@@ -61,14 +61,14 @@ export default function Notifications() {
           ListEmptyComponent={<EmptyState icon="notifications-outline" title="You’re all caught up" body="Applications, offers, bookings and messages will show up here." />}
           ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: colors.border, marginLeft: 68 }} />}
           renderItem={({ item }) => (
-            <Pressable onPress={() => open(item)} style={({ pressed }) => [styles.row, !item.readAt && { backgroundColor: '#F1ECF9' }, pressed && { backgroundColor: colors.backgroundDeep }]} accessibilityRole="button">
+            <Pressable onPress={() => open(item)} style={({ pressed }) => [styles.row, !item.readAt && { backgroundColor: colors.surfacePressed }, pressed && { backgroundColor: colors.backgroundDeep }]} accessibilityRole="button">
               <View style={styles.icon}>
                 <Icon name={ICONS[item.type] ?? 'notifications-outline'} size={19} color={colors.primary} />
               </View>
               <View style={{ flex: 1, gap: 1 }}>
                 <Text variant={item.readAt ? 'body' : 'bodyStrong'}>{item.title}</Text>
                 <Text variant="caption" numberOfLines={2}>{item.body}</Text>
-                <Text variant="caption" style={{ fontSize: 11 }}>{timeAgo(item.createdAt)}</Text>
+                <Text variant="caption" style={{ fontSize: fs(12) }}>{timeAgo(item.createdAt)}</Text>
               </View>
               {!item.readAt ? <View style={styles.dot} /> : null}
             </Pressable>

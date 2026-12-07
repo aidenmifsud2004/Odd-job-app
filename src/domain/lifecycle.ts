@@ -13,6 +13,9 @@ export function hiringStatus(h: HiringItem): { label: string; tone: Tone; detail
     return { label: `${h.awaitingResponseCount} waiting for you`, tone: 'primary', detail: `${h.applicationCount} active application${h.applicationCount === 1 ? '' : 's'}`, bucket: 0 };
   if (j.status === 'open')
     return { label: 'Open', tone: 'primary', detail: h.applicationCount ? `${h.applicationCount} active application${h.applicationCount === 1 ? '' : 's'}` : 'Waiting for applications', bucket: 1 };
+  if (b && b.status === 'in_progress') return { label: 'In progress', tone: 'primary', detail: `${h.worker?.name ?? 'The worker'} is working on it`, bucket: 0 };
+  if (b && b.status === 'confirmed' && b.startRequestedBy && b.startRequestedBy !== b.customerId)
+    return { label: 'Confirm start', tone: 'warning', detail: `${h.worker?.name ?? 'The worker'} is ready to start`, bucket: 0 };
   if (b && b.status === 'confirmed') return { label: 'Booked', tone: 'success', detail: `${h.worker?.name ?? 'Worker'} · ${euro(b.totalCents)} paid (simulated)`, bucket: 2 };
   if (j.status === 'completed') return { label: 'Completed', tone: 'neutral', detail: h.worker ? `Done by ${h.worker.name}` : 'Completed', bucket: 3 };
   if (j.status === 'cancelled') return { label: 'Cancelled', tone: 'muted', detail: b?.cancelReason ?? 'Cancelled', bucket: 4 };
@@ -25,6 +28,9 @@ export function workingStatus(w: WorkingItem): { label: string; tone: Tone; deta
   const a = w.application;
   const b = w.booking;
   if (b) {
+    if (b.status === 'in_progress') return { label: 'In progress', tone: 'primary', detail: `${euro(b.amountCents)} secured · request completion when done`, bucket: 0 };
+    if (b.status === 'confirmed' && b.startRequestedBy && b.startRequestedBy === b.customerId)
+      return { label: 'Confirm start', tone: 'warning', detail: 'The customer is ready to start', bucket: 0 };
     if (b.status === 'confirmed') return { label: 'Booked · payment secured', tone: 'success', detail: `${euro(b.amountCents)} waiting for you once the job is done`, bucket: 0 };
     if (b.status === 'completion_requested')
       return { label: 'Awaiting payment release', tone: 'warning', detail: b.autoReleaseAt ? `Auto-release in ${countdown(b.autoReleaseAt)} unless disputed` : 'Waiting for the customer', bucket: 0 };

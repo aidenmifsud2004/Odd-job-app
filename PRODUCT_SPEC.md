@@ -54,6 +54,18 @@ Example: €40 job → fee €3.20 → customer pays **€43.20** → worker rec
 
 Posting a job is free. The fee is shown during posting and at checkout. Fee changes apply to new checkouts only.
 
+### ASAP completion bonus (optional, Beta 2.0)
+
+- A customer can add a bonus to a **single-day ASAP job**, paid only if the worker **asks for completion** within a time limit from the booking (1, 2, 3, 4, 6 or 8 hours, never shorter than the estimated duration). Example: €30 + €10 if done within 3 hours (up to €40).
+- Not allowed on **moving and lifting** jobs (no speed incentives on physically risky work), on scheduled or flexible jobs, or on multi-day jobs.
+- At least €2; at most half the job payment and at most €100. If a worker offers a lower amount, the bonus must still be at most half of it.
+- The **guaranteed payment** and the **conditional bonus** are always shown separately: prominently in job details, apply and checkout; discreetly ("+€10 bonus") on cards.
+- Checkout secures both. The fee is calculated on payment + bonus (€30 + €10 → fee €3.20 → €43.20 secured).
+- **Earned:** released together with the job payment. A slow confirmation by the customer never costs the worker the bonus.
+- **Not earned:** the standard payment is unaffected. The bonus and its share of the fee are held for 48 hours, then refunded to the customer. The worker can dispute in those 48 hours, and the founder decides (pay or refund).
+- Cancelling before the start refunds everything, the bonus included. In a general dispute, a refund includes the bonus; a settlement pays the bonus only if it was already earned.
+- All of it is simulated.
+
 ## 5. Explore (find work)
 
 - Header: lowercase wordmark **odd job.**, discreet **BETA** pill, notifications bell with unread dot.
@@ -62,7 +74,7 @@ Posting a job is free. The fee is shown during posting and at checkout. Fee chan
   - *Closest first*: in-person jobs ordered by distance from the chosen location, then a separate "Remote jobs" section ordered newest first. Without a location, in-person jobs are newest first and a hint invites the user to set a location.
 - **Filters:** categories, payment range, duration, distance (2/5/10/20 km), locality, fixed or negotiable, in person or remote, ASAP only, scheduled date.
 - **Location:** either "Use my current location" (asked once, foreground only, never stored on the server, never tracked) or choosing a locality manually (≈50 Malta and Gozo localities).
-- **Job cards** show only: title, category, payment, fixed/negotiable, estimated duration and a discreet **ASAP** marker (plus a "Demo" marker on demo jobs).
+- **Job cards** show only: title, category, payment, fixed/negotiable, estimated duration and a discreet **ASAP** marker, a small "+€X bonus" when there is a completion bonus (plus a "Demo" marker on demo jobs).
 - Scroll position, search, sort and filters are preserved when opening a job and coming back.
 - Empty states for no jobs and no matches, with a "Clear search and filters" action.
 - A person never sees their own jobs in Explore (they are in My jobs → Hiring).

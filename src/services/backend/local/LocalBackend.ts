@@ -3,11 +3,12 @@
  * Great for trying Odd Job instantly; for testing between several people,
  * configure Supabase (see README.md) and the app switches to the shared backend.
  */
+import { onBeforeReload } from '../../lifecycle';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AttachmentInput, Category, ID, JobDraftInput, PlatformSettings } from '../../../domain/types';
 import { AppError } from '../errors';
 import type { Backend, DemoAction, DemoJobSeed, JobEditPatch, ProfilePatch, Session } from '../types';
-import { DB_VERSION, type LocalDB } from './db';
+import { migrateDB, type LocalDB } from './db';
 import { LocalEngine, emptyDB } from './engine';
 
 const KEY = 'oddjob.localdb.v1';
@@ -27,8 +28,8 @@ export class LocalBackend implements Backend {
         let db: LocalDB;
         try {
           const raw = await AsyncStorage.getItem(KEY);
-          db = raw ? (JSON.parse(raw) as LocalDB) : emptyDB();
-          if (db.version !== DB_VERSION) db = emptyDB();
+          // Upgrade older saved data in place; never wipe it because the format changed.
+          db = (raw ? migrateDB(JSON.parse(raw)) : null) ?? emptyDB();
         } catch {
           db = emptyDB();
         }
@@ -39,12 +40,27 @@ export class LocalBackend implements Backend {
     return this.loading;
   }
 
+  /**
+   * Saves at most 150 ms after a change. (Beta 1 restarted the wait on every
+   * change, so a steady stream of demo activity could postpone saving and a
+   * reload could lose the latest changes.) Pending data is also written
+   * immediately before a reload or when the app is hidden.
+   */
   private changed() {
-    if (this.saveTimer) clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => {
-      if (this.engine) AsyncStorage.setItem(KEY, JSON.stringify(this.engine.db)).catch(() => {});
-    }, 150);
+    if (!this.saveTimer) this.saveTimer = setTimeout(() => this.flush(), 150);
     this.listeners.forEach((l) => l());
+  }
+
+  flush() {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    if (this.engine) AsyncStorage.setItem(KEY, JSON.stringify(this.engine.db)).catch(() => {});
+  }
+
+  constructor() {
+    onBeforeReload(() => {
+      if (this.saveTimer) this.flush();
+    });
   }
 
   private async uid(): Promise<{ e: LocalEngine; uid: ID }> {
@@ -158,7 +174,15 @@ export class LocalBackend implements Backend {
     return this.run((e, u) => e.raiseDispute(u, id, { reason: i.reason, description: i.description, attachmentUrl: i.attachment?.uri ?? null }));
   }
   cancelBooking(id: ID, reason: string) { return this.run((e, u) => e.cancelBooking(u, id, reason)); }
-  submitReview(id: ID, r: number, b: string | null) { return this.run((e, u) => e.submitReview(u, id, r, b)); }
+  submitReview(id: ID, r: number, b: string | null, tags: string[]) { return this.run((e, u) => e.submitReview(u, id, r, b, tags)); }
+  requestStart(id: ID) { return this.run((e, u) => e.requestStart(u, id)); }
+  confirmStart(id: ID) { return this.run((e, u) => e.confirmStart(u, id)); }
+  endSession(id: ID) { return this.run((e, u) => e.endSession(u, id)); }
+  resumeSession(id: ID) { return this.run((e, u) => e.resumeSession(u, id)); }
+  disputeBonus(id: ID, reason: string) { return this.run((e, u) => e.disputeBonus(u, id, reason)); }
+  disputeReview(id: ID, i: { reason: string; explanation: string; evidence: AttachmentInput | null }) {
+    return this.run((e, u) => e.disputeReview(u, id, { reason: i.reason, explanation: i.explanation, evidenceUrl: i.evidence?.uri ?? null }));
+  }
 
   // Messaging
   listConversations() { return this.run((e, u) => e.listConversations(u)); }
@@ -169,6 +193,8 @@ export class LocalBackend implements Backend {
     );
   }
   markConversationRead(id: ID) { return this.run((e, u) => e.markConversationRead(u, id)); }
+  archiveConversation(id: ID) { return this.run((e, u) => e.archiveConversation(u, id)); }
+  restoreConversation(id: ID) { return this.run((e, u) => e.restoreConversation(u, id)); }
 
   // Notifications
   listNotifications() { return this.run((e, u) => e.listNotifications(u)); }
@@ -182,6 +208,7 @@ export class LocalBackend implements Backend {
   // Safety
   report(t: 'user' | 'job' | 'message', id: ID, reason: string) { return this.run((e, u) => e.report(u, t, id, reason)); }
   blockUser(id: ID) { return this.run((e, u) => e.blockUser(u, id)); }
+  async reportSafety(id: ID, i: { category: string; description: string }) { await this.run((e, u) => e.reportSafety(u, id, i)); }
 
   async tick() {
     const e = await this.e();
@@ -210,6 +237,9 @@ export class LocalBackend implements Backend {
   adminSetJobDisabled(id: ID, d: boolean) { return this.run((e, u) => e.adminSetJobDisabled(u, id, d)); }
   adminUpdateSettings(p: Partial<PlatformSettings>) { return this.run((e, u) => e.adminUpdateSettings(u, p)); }
   adminSetCategory(c: Category) { return this.run((e, u) => e.adminSetCategory(u, c)); }
+  adminReviewDispute(id: ID, a: 'start' | 'keep' | 'amend' | 'remove', n: string, b: string | null) { return this.run((e, u) => e.adminReviewDispute(u, id, a, n, b)); }
+  adminCloseReport(id: ID, n: string) { return this.run((e, u) => e.adminCloseReport(u, id, n)); }
+  adminResolveBonus(id: ID, o: 'pay' | 'refund', n: string) { return this.run((e, u) => e.adminResolveBonus(u, id, o, n)); }
 
   subscribe(cb: () => void) {
     this.listeners.add(cb);
