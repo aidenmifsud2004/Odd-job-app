@@ -267,7 +267,7 @@ export default function PostJob() {
                 <View key={p + i}>
                   <SmartImage uri={p} style={styles.thumb} />
                   <Pressable style={styles.remove} onPress={() => update({ photos: d.photos.filter((_, j) => j !== i) })} accessibilityLabel="Remove photo">
-                    <Icon name="close" size={14} color={colors.white} />
+                    <Icon name="close" size={14} color={colors.onScrim} />
                   </Pressable>
                 </View>
               ))}
@@ -444,8 +444,8 @@ const styles = StyleSheet.create({
   thumb: { width: 92, height: 92, borderRadius: radius.md },
   thumbSmall: { width: 64, height: 64, borderRadius: radius.sm },
   addPhoto: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: colors.surface },
-  remove: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(48,38,62,0.7)', alignItems: 'center', justifyContent: 'center' },
+  remove: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.scrim, alignItems: 'center', justifyContent: 'center' },
   optionCard: { flex: 1, gap: 4, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   optionRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center', padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  optionActive: { borderColor: colors.primary, backgroundColor: '#F3EEFB' },
+  optionActive: { borderColor: colors.primary, backgroundColor: colors.selectedSurface },
 });

@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { dateShort } from '../domain/format';
 import type { PublicReview } from '../domain/types';
-import { colors, spacing } from '../theme/tokens';
+import { colors, spacing, fs } from '../theme/tokens';
 import { Avatar } from './ui/Avatar';
 import { Card } from './ui/Card';
 import { Stars } from './ui/Rating';
@@ -16,8 +16,8 @@ export function ReviewList({ reviews, empty = 'No reviews yet.' }: { reviews: Pu
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             <Avatar name={r.reviewerName} url={r.reviewerAvatarUrl} size={30} />
             <View style={{ flex: 1 }}>
-              <Text variant="bodyStrong" style={{ fontSize: 14 }}>{r.reviewerName}</Text>
-              <Text variant="caption" style={{ fontSize: 12 }}>{`${r.jobTitle} · ${dateShort(r.publishedAt)}`}</Text>
+              <Text variant="bodyStrong" style={{ fontSize: fs(15) }}>{r.reviewerName}</Text>
+              <Text variant="caption" style={{ fontSize: fs(13) }}>{`${r.jobTitle} · ${dateShort(r.publishedAt)}`}</Text>
             </View>
             <Stars value={r.rating} size={13} />
           </View>

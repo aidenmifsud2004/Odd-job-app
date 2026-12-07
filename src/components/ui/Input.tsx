@@ -1,6 +1,6 @@
 import { forwardRef, useState } from 'react';
 import { StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
-import { colors, radius, spacing } from '../../theme/tokens';
+import { colors, radius, spacing, fs } from '../../theme/tokens';
 import { Text } from './Text';
 
 export interface InputProps extends TextInputProps {
@@ -63,17 +63,17 @@ const styles = StyleSheet.create({
   box: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.white,
+    backgroundColor: colors.field,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     paddingHorizontal: spacing.md,
     minHeight: 48,
   },
   multiline: { alignItems: 'flex-start', paddingVertical: spacing.sm },
   focused: { borderColor: colors.primary },
   errorBox: { borderColor: colors.danger },
-  prefix: { fontSize: 16, color: colors.textSecondary, marginRight: 4, fontWeight: '600' },
-  input: { flex: 1, fontSize: 16, color: colors.text, paddingVertical: 10, outlineStyle: 'none' } as object,
+  prefix: { fontSize: fs(16), color: colors.textSecondary, marginRight: 4, fontWeight: '600' },
+  input: { flex: 1, fontSize: fs(16), color: colors.text, paddingVertical: 10, outlineStyle: 'none' } as object,
   below: { marginTop: 6 },
 });

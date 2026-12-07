@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { ProfileDetails } from '../domain/types';
-import { colors, radius, spacing } from '../theme/tokens';
+import { colors, radius, spacing, fs } from '../theme/tokens';
 import { ReviewList } from './ReviewList';
 import { Avatar } from './ui/Avatar';
 import { Badge } from './ui/Badge';
@@ -74,7 +74,7 @@ export function ProfileView({ d, own, actions }: { d: ProfileDetails; own?: bool
                 </View>
               </View>
             ))}
-            <Text variant="caption" style={{ fontSize: 12 }}>Qualifications are self-declared and have not been verified by Odd Job.</Text>
+            <Text variant="caption" style={{ fontSize: fs(13) }}>Qualifications are self-declared and have not been verified by Odd Job.</Text>
           </Card>
         </Section>
       ) : null}
@@ -85,7 +85,7 @@ export function ProfileView({ d, own, actions }: { d: ProfileDetails; own?: bool
             {d.portfolio.map((it) => (
               <View key={it.id} style={styles.pItem}>
                 <SmartImage uri={it.photoUrl} style={styles.pImg} label={it.title} />
-                <Text variant="bodyStrong" style={{ fontSize: 14 }} numberOfLines={1}>{it.title}</Text>
+                <Text variant="bodyStrong" style={{ fontSize: fs(15) }} numberOfLines={1}>{it.title}</Text>
                 {it.description ? <Text variant="caption" numberOfLines={2}>{it.description}</Text> : null}
               </View>
             ))}

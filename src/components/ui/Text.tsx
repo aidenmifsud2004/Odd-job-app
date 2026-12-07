@@ -1,5 +1,5 @@
 import { Text as RNText, type TextProps, type TextStyle, StyleSheet } from 'react-native';
-import { colors, font } from '../../theme/tokens';
+import { colors, font, fs } from '../../theme/tokens';
 
 export type TextVariant = 'display' | 'title' | 'heading' | 'subheading' | 'body' | 'bodyStrong' | 'label' | 'caption' | 'price' | 'priceLarge';
 
@@ -8,10 +8,10 @@ const variants: Record<TextVariant, TextStyle> = {
   title: { fontSize: font.size.xxl, fontWeight: font.weight.bold, letterSpacing: -0.4, color: colors.text },
   heading: { fontSize: font.size.xl, fontWeight: font.weight.semibold, letterSpacing: -0.2, color: colors.text },
   subheading: { fontSize: font.size.lg, fontWeight: font.weight.semibold, color: colors.text },
-  body: { fontSize: font.size.md, lineHeight: 21, color: colors.text },
-  bodyStrong: { fontSize: font.size.md, lineHeight: 21, fontWeight: font.weight.semibold, color: colors.text },
+  body: { fontSize: font.size.md, lineHeight: fs(23), color: colors.text },
+  bodyStrong: { fontSize: font.size.md, lineHeight: fs(23), fontWeight: font.weight.semibold, color: colors.text },
   label: { fontSize: font.size.sm, fontWeight: font.weight.semibold, color: colors.textSecondary },
-  caption: { fontSize: font.size.sm, lineHeight: 18, color: colors.textSecondary },
+  caption: { fontSize: font.size.sm, lineHeight: fs(20), color: colors.textSecondary },
   price: { fontSize: font.size.lg, fontWeight: font.weight.bold, color: colors.primaryDark, letterSpacing: -0.2 },
   priceLarge: { fontSize: font.size.xxl, fontWeight: font.weight.bold, color: colors.primaryDark, letterSpacing: -0.4 },
 };

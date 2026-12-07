@@ -26,5 +26,5 @@ export function PressableCard({ onPress, style, children, accessibilityLabel, te
 const styles = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, ...shadow.card },
   padded: { padding: spacing.lg },
-  pressed: { backgroundColor: '#F1ECF9', transform: [{ scale: 0.995 }] },
+  pressed: { backgroundColor: colors.surfacePressed, transform: [{ scale: 0.995 }] },
 });

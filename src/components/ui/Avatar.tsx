@@ -3,7 +3,7 @@ import { initials } from '../../domain/format';
 import { colors } from '../../theme/tokens';
 import { Text } from './Text';
 
-const TINTS = ['#CFC3E6', '#D9CDE9', '#C6BBDF', '#E0D4EC', '#CBC6E4', '#D6C7E3'];
+const TINTS = colors.avatarTints;
 
 export function Avatar({ name, url, size = 44 }: { name: string; url?: string | null; size?: number }) {
   const tint = TINTS[Math.abs([...name].reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % TINTS.length];

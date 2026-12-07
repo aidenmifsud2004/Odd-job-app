@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { parseEuroInput } from '../../domain/pricing';
 import type { Category } from '../../domain/types';
-import { EMPTY_FILTERS, type ExploreFilters } from '../../state/ExploreStore';
+import { EMPTY_FILTERS, type ExploreFilters, type SortKey } from '../../state/ExploreStore';
 import { spacing } from '../../theme/tokens';
 import { Button, Chip, DateTimeSelector, Input, LocalityField, Sheet, Text } from '../ui';
-import { localDay } from '../../domain/marketplace';
+import { SORT_LABELS, localDay } from '../../domain/marketplace';
 
 const DURATIONS = [
   { label: 'Up to 1 hr', value: 60 },
@@ -23,23 +23,49 @@ function H({ children }: { children: string }) {
   );
 }
 
-export function FilterSheet({ visible, onClose, value, onApply, categories, hasOrigin }: { visible: boolean; onClose: () => void; value: ExploreFilters; onApply: (f: ExploreFilters) => void; categories: Category[]; hasOrigin: boolean }) {
+/**
+ * "Filters & sort" bottom sheet: everything beyond search and the All / In-person / Remote
+ * switch lives here, so the Explore screen itself stays simple.
+ */
+export function FilterSheet({
+  visible,
+  onClose,
+  value,
+  onApply,
+  categories,
+  hasOrigin,
+  sort,
+  originLabel,
+  onOpenLocation,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  value: ExploreFilters;
+  onApply: (f: ExploreFilters, sort: SortKey) => void;
+  categories: Category[];
+  hasOrigin: boolean;
+  sort: SortKey;
+  originLabel: string | null;
+  onOpenLocation: () => void;
+}) {
   const [f, setF] = useState(value);
+  const [s, setS] = useState<SortKey>(sort);
   const [minText, setMinText] = useState('');
   const [maxText, setMaxText] = useState('');
   useEffect(() => {
     if (visible) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the draft filters each time the sheet opens
       setF(value);
+      setS(sort);
       setMinText(value.minPrice != null ? String(value.minPrice / 100) : '');
       setMaxText(value.maxPrice != null ? String(value.maxPrice / 100) : '');
     }
-  }, [visible, value]);
+  }, [visible, value, sort]);
   const set = (p: Partial<ExploreFilters>) => setF((x) => ({ ...x, ...p }));
   const toggleCat = (id: string) => set({ categories: f.categories.includes(id) ? f.categories.filter((c) => c !== id) : [...f.categories, id] });
 
   const apply = () => {
-    onApply({ ...f, minPrice: minText.trim() ? parseEuroInput(minText) : null, maxPrice: maxText.trim() ? parseEuroInput(maxText) : null });
+    onApply({ ...f, minPrice: minText.trim() ? parseEuroInput(minText) : null, maxPrice: maxText.trim() ? parseEuroInput(maxText) : null }, s);
     onClose();
   };
 
@@ -47,26 +73,30 @@ export function FilterSheet({ visible, onClose, value, onApply, categories, hasO
     <Sheet
       visible={visible}
       onClose={onClose}
-      title="Filters"
+      title="Filters & sort"
       footer={
         <>
-          <Button title="Clear all" variant="ghost" onPress={() => { setF(EMPTY_FILTERS); setMinText(''); setMaxText(''); }} style={{ flex: 1 }} />
+          <Button title="Clear all" variant="ghost" onPress={() => { setF(EMPTY_FILTERS); setS('closest'); setMinText(''); setMaxText(''); }} style={{ flex: 1 }} testID="filters-clear" />
           <Button title="Show jobs" onPress={apply} style={{ flex: 1 }} testID="filters-apply" />
         </>
       }
     >
+      <H>Sort by</H>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
+          <Chip key={k} label={SORT_LABELS[k]} selected={s === k} onPress={() => setS(k)} testID={`sort-${k}`} />
+        ))}
+      </View>
+
+      <H>Your location</H>
+      <Button title={originLabel ?? 'Set your location'} icon="location-outline" variant="outline" size="sm" onPress={onOpenLocation} testID="explore-location" />
+      <Text variant="caption" style={{ marginTop: spacing.xs }}>Used to show the closest jobs first. Never tracked or stored.</Text>
+
       <H>Category</H>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         {categories.map((c) => (
           <Chip key={c.id} label={c.name} selected={f.categories.includes(c.id)} onPress={() => toggleCat(c.id)} />
         ))}
-      </View>
-
-      <H>Type of job</H>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-        <Chip label="Any" selected={!f.mode} onPress={() => set({ mode: null })} />
-        <Chip label="In person" icon="walk-outline" selected={f.mode === 'in_person'} onPress={() => set({ mode: 'in_person' })} />
-        <Chip label="Remote" icon="laptop-outline" selected={f.mode === 'remote'} onPress={() => set({ mode: 'remote' })} />
       </View>
 
       <H>Payment</H>
@@ -101,7 +131,7 @@ export function FilterSheet({ visible, onClose, value, onApply, categories, hasO
           ))}
         </View>
       ) : (
-        <Text variant="caption">Set your location on the Explore screen to filter by distance.</Text>
+        <Text variant="caption">Set your location above to filter by distance.</Text>
       )}
       <Text variant="caption" style={{ marginTop: spacing.xs }}>Remote jobs are always included.</Text>
 

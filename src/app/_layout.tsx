@@ -7,7 +7,8 @@ import { FeedbackProvider } from '../components/ui/Feedback';
 import { Loading } from '../components/ui/States';
 import { AppProvider, useApp } from '../state/AppProvider';
 import { ExploreProvider } from '../state/ExploreStore';
-import { colors } from '../theme/tokens';
+import { appearance, colors } from '../theme/tokens';
+import { watchSystemAppearance } from '../theme/prefs';
 
 function AuthGate() {
   const { ready, session } = useApp();
@@ -40,9 +41,11 @@ function AuthGate() {
 }
 
 export default function RootLayout() {
+  // "Match my phone": restyle when the phone switches between light and dark.
+  useEffect(() => watchSystemAppearance(appearance.prefs.theme), []);
   return (
     <SafeAreaProvider>
-      <StatusBar style="dark" />
+      <StatusBar style={colors.isDark ? 'light' : 'dark'} />
       <AppProvider>
         <ExploreProvider>
           <FeedbackProvider>

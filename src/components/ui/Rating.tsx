@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { RatingSummary } from '../../domain/types';
-import { colors, spacing } from '../../theme/tokens';
+import { colors, spacing, fs } from '../../theme/tokens';
 import { Icon } from './Icon';
 import { Text } from './Text';
 
@@ -54,6 +54,6 @@ export function StarInput({ value, onChange }: { value: number; onChange: (v: nu
 
 const styles = StyleSheet.create({
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  text: { fontSize: 13, fontWeight: '600', color: colors.text },
+  text: { fontSize: fs(14), fontWeight: '600', color: colors.text },
   count: { fontWeight: '400', color: colors.textSecondary },
 });

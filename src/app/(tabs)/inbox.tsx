@@ -5,7 +5,7 @@ import { Avatar, Badge, EmptyState, ErrorState, Loading, Notice, Text } from '..
 import { relativeShort } from '../../domain/format';
 import { backend } from '../../services/backend';
 import { useLoad } from '../../state/useLoad';
-import { colors, spacing } from '../../theme/tokens';
+import { colors, spacing, fs } from '../../theme/tokens';
 
 export default function Inbox() {
   const { data, loading, error, refreshing, refresh, reload } = useLoad(() => backend.listConversations(), [], { interval: 5000 });
@@ -38,7 +38,7 @@ export default function Inbox() {
                   <Text variant="bodyStrong" style={{ flexShrink: 1 }} numberOfLines={1}>{item.other.name}</Text>
                   {item.other.isDemo ? <Badge label="Demo" tone="muted" small /> : null}
                   <View style={{ flex: 1 }} />
-                  {item.lastMessageAt ? <Text variant="caption" style={{ fontSize: 12 }}>{relativeShort(item.lastMessageAt)}</Text> : null}
+                  {item.lastMessageAt ? <Text variant="caption" style={{ fontSize: fs(13) }}>{relativeShort(item.lastMessageAt)}</Text> : null}
                 </View>
                 <Text variant="caption" color={colors.primaryDark} numberOfLines={1}>{item.jobTitle}</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
@@ -63,5 +63,5 @@ const styles = StyleSheet.create({
   head: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   unread: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  unreadText: { color: colors.white, fontSize: 11, fontWeight: '700' },
+  unreadText: { color: colors.onPrimary, fontSize: fs(12), fontWeight: '700' },
 });

@@ -3,8 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <!-- viewport-fit=cover lets the app use the full iPhone screen; maximum-scale stops iOS zooming into text boxes -->
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <!-- viewport-fit=cover lets the app use the full iPhone screen. Pinch-zoom stays allowed (accessibility);
+         text boxes use 16px+ text so iPhone doesn't auto-zoom into them. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>%WEB_TITLE%</title>
     <meta name="description" content="Odd Job — a little help, a little extra. Private beta." />
     <meta name="robots" content="noindex, nofollow" />
@@ -39,6 +40,23 @@
         flex: 1;
       }
     </style>
+    <!-- Paint the chosen theme's background before the app loads (no light flash in dark mode). Keep in sync with src/theme/palettes.ts. -->
+    <script>
+      (function () {
+        try {
+          var bg = { lavender: '#EAE4F6', dark: '#17131E', sage: '#E5ECE3', contrast: '#FFFFFF' };
+          var p = JSON.parse(localStorage.getItem('oddjob.appearance.v1') || '{}');
+          var t = p.theme || 'lavender';
+          if (t === 'system') t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'lavender';
+          var c = bg[t] || bg.lavender;
+          document.documentElement.style.backgroundColor = c;
+          document.documentElement.style.colorScheme = t === 'dark' ? 'dark' : 'light';
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute('content', c);
+          document.addEventListener('DOMContentLoaded', function () { document.body.style.backgroundColor = c; });
+        } catch (e) {}
+      })();
+    </script>
   </head>
 
   <body>

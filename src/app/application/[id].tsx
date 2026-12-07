@@ -10,7 +10,7 @@ import { backend } from '../../services/backend';
 import { friendlyError } from '../../services/backend/errors';
 import { useApp } from '../../state/AppProvider';
 import { useLoad } from '../../state/useLoad';
-import { colors, radius, spacing } from '../../theme/tokens';
+import { colors, radius, spacing, fs } from '../../theme/tokens';
 
 export default function ApplicationScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -140,7 +140,7 @@ export default function ApplicationScreen() {
                   <Text variant="caption">{`${o.byRole === 'customer' ? (isCustomer ? 'You' : a.customer.name) : isCustomer ? a.worker.name : 'You'} · ${i === 0 ? 'applied' : 'offered'}`}</Text>
                   <Text variant="bodyStrong">{euro(o.amountCents)}</Text>
                   {o.message ? <Text variant="body">{o.message}</Text> : null}
-                  <Text variant="caption" style={{ fontSize: 11 }}>{dateTime(o.createdAt)}</Text>
+                  <Text variant="caption" style={{ fontSize: fs(12) }}>{dateTime(o.createdAt)}</Text>
                 </View>
               </View>
             );

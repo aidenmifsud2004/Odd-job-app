@@ -7,7 +7,8 @@ import { friendlyError } from '../services/backend/errors';
 import { LocalBackend } from '../services/backend/local/LocalBackend';
 import { useApp } from '../state/AppProvider';
 import { PREF_GROUPS, loadPrefs, savePrefs } from '../state/notificationPrefs';
-import { colors, spacing } from '../theme/tokens';
+import { TEXT_SIZE_OPTIONS, THEME_OPTIONS } from '../theme/palettes';
+import { appearance, colors, spacing } from '../theme/tokens';
 
 export default function Settings() {
   const { session, profile } = useApp();
@@ -51,6 +52,14 @@ export default function Settings() {
             <ListRow icon="mail-outline" title={session?.email ?? ''} subtitle={isLocalMode ? 'Demo mode · stored on this device' : 'Shared beta account'} />
             <Divider />
             <ListRow icon="person-outline" title="Edit profile" onPress={() => router.push('/profile-edit')} />
+          </Card>
+        </Section>
+
+        <Section title="Appearance & accessibility">
+          <Card padded={false}>
+            <ListRow icon="color-palette-outline" title="Appearance" subtitle={`${THEME_OPTIONS.find((o) => o.id === appearance.prefs.theme)?.name ?? 'Classic lavender'} theme`} onPress={() => router.push('/appearance')} testID="open-appearance" />
+            <Divider />
+            <ListRow icon="text-outline" title="Text size" subtitle={TEXT_SIZE_OPTIONS.find((o) => o.id === appearance.prefs.textSize)?.name ?? 'Standard'} onPress={() => router.push('/appearance')} testID="open-text-size" />
           </Card>
         </Section>
 

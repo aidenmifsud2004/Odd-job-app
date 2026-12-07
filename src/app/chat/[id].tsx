@@ -10,7 +10,7 @@ import { friendlyError } from '../../services/backend/errors';
 import { pickFile, pickImage } from '../../services/media';
 import { useApp } from '../../state/AppProvider';
 import { useLoad } from '../../state/useLoad';
-import { colors, radius, spacing } from '../../theme/tokens';
+import { colors, radius, spacing, fs } from '../../theme/tokens';
 
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -119,7 +119,7 @@ export default function Chat() {
                 }}
               />
               <Pressable onPress={send} disabled={sending || (!text.trim() && !pending)} style={[styles.send, (sending || (!text.trim() && !pending)) && { opacity: 0.4 }]} accessibilityRole="button" accessibilityLabel="Send" testID="chat-send">
-                <Icon name="arrow-up" size={20} color={colors.white} />
+                <Icon name="arrow-up" size={20} color={colors.onPrimary} />
               </Pressable>
             </View>
           </View>
@@ -142,16 +142,16 @@ function Bubble({ m, mine, otherName }: { m: Message; mine: boolean; otherName: 
     <View style={{ flexDirection: 'row', justifyContent: mine ? 'flex-end' : 'flex-start', gap: spacing.sm, alignItems: 'flex-end' }}>
       {!mine ? <Avatar name={otherName} size={26} /> : null}
       <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
-        {m.kind === 'deliverable' ? <Text variant="caption" color={mine ? '#EDE6F8' : colors.primaryDark} style={{ fontWeight: '700' }}>Completion request</Text> : null}
+        {m.kind === 'deliverable' ? <Text variant="caption" color={mine ? colors.bubbleMeta : colors.primaryDark} style={{ fontWeight: '700' }}>Completion request</Text> : null}
         {m.attachmentUrl && m.attachmentType === 'image' ? <SmartImage uri={m.attachmentUrl} style={{ width: 200, height: 150, borderRadius: radius.md, marginBottom: 4 }} /> : null}
         {m.attachmentUrl && m.attachmentType === 'file' ? (
           <Pressable onPress={() => Linking.openURL(m.attachmentUrl!).catch(() => {})} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-            <Icon name="document-attach-outline" size={18} color={mine ? colors.white : colors.primary} />
-            <Text variant="caption" color={mine ? colors.white : colors.primaryDark} style={{ textDecorationLine: 'underline' }} numberOfLines={1}>{m.attachmentName ?? 'Attachment'}</Text>
+            <Icon name="document-attach-outline" size={18} color={mine ? colors.onPrimary : colors.primary} />
+            <Text variant="caption" color={mine ? colors.onPrimary : colors.primaryDark} style={{ textDecorationLine: 'underline' }} numberOfLines={1}>{m.attachmentName ?? 'Attachment'}</Text>
           </Pressable>
         ) : null}
-        {m.body ? <Text variant="body" color={mine ? colors.white : colors.text}>{m.body}</Text> : null}
-        <Text style={{ fontSize: 10, color: mine ? '#E5DDF3' : colors.textMuted, alignSelf: 'flex-end', marginTop: 2 }}>
+        {m.body ? <Text variant="body" color={mine ? colors.onPrimary : colors.text}>{m.body}</Text> : null}
+        <Text style={{ fontSize: fs(12), color: mine ? colors.bubbleMeta : colors.textMuted, alignSelf: 'flex-end', marginTop: 2 }}>
           {time24(m.createdAt)}{mine && m.readAt ? ' · Read' : ''}
         </Text>
       </View>
@@ -166,7 +166,7 @@ const styles = StyleSheet.create({
   theirs: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderBottomLeftRadius: 4 },
   system: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', backgroundColor: colors.primarySoft, borderRadius: radius.md, padding: spacing.sm, marginVertical: spacing.xs },
   composer: { borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface, paddingHorizontal: spacing.sm, paddingVertical: spacing.sm, gap: spacing.xs },
-  input: { flex: 1, minHeight: 42, maxHeight: 120, backgroundColor: colors.white, borderRadius: 21, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.lg, paddingTop: 11, paddingBottom: 11, fontSize: 16, color: colors.text, outlineStyle: 'none' } as object,
+  input: { flex: 1, minHeight: 42, maxHeight: 120, backgroundColor: colors.field, borderRadius: 21, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: spacing.lg, paddingTop: 11, paddingBottom: 11, fontSize: fs(16), color: colors.text, outlineStyle: 'none' } as object,
   send: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   pending: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.background, borderRadius: radius.md, paddingLeft: spacing.sm },
   locked: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'center', padding: spacing.lg, borderTopWidth: 1, borderTopColor: colors.border },

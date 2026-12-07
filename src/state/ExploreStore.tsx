@@ -2,8 +2,13 @@
  * Explore screen preferences (search, filters, sorting, location).
  * Kept in context so they survive navigating into a job and back.
  */
-import { createContext, useContext, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { JobMode, PricingType } from '../domain/types';
+
+/** The All jobs / In-person / Remote switch under the Explore heading (remembered on this device). */
+export type ModeTab = 'all' | 'in_person' | 'remote';
+const MODE_KEY = 'oddjob.explore.mode';
 
 export type SortKey = 'closest' | 'newest' | 'price_high' | 'price_low' | 'shortest';
 
@@ -41,7 +46,6 @@ export function activeFilterCount(f: ExploreFilters) {
     (f.maxDistanceKm != null ? 1 : 0) +
     (f.locality ? 1 : 0) +
     (f.pricing ? 1 : 0) +
-    (f.mode ? 1 : 0) +
     (f.asapOnly ? 1 : 0) +
     (f.date ? 1 : 0)
   );
@@ -56,6 +60,8 @@ interface Store {
   setFilters: (f: ExploreFilters) => void;
   origin: { label: string; lat: number; lng: number; source: 'gps' | 'locality' } | null;
   setOrigin: (o: Store['origin']) => void;
+  modeTab: ModeTab;
+  setModeTab: (m: ModeTab) => void;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -70,5 +76,17 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
   const [sort, setSort] = useState<SortKey>('closest');
   const [filters, setFilters] = useState<ExploreFilters>(EMPTY_FILTERS);
   const [origin, setOrigin] = useState<Store['origin']>(null);
-  return <Ctx.Provider value={{ query, setQuery, sort, setSort, filters, setFilters, origin, setOrigin }}>{children}</Ctx.Provider>;
+  const [modeTab, setModeTabState] = useState<ModeTab>('all');
+  useEffect(() => {
+    AsyncStorage.getItem(MODE_KEY)
+      .then((v) => {
+        if (v === 'in_person' || v === 'remote' || v === 'all') setModeTabState(v);
+      })
+      .catch(() => {});
+  }, []);
+  const setModeTab = useCallback((m: ModeTab) => {
+    setModeTabState(m);
+    AsyncStorage.setItem(MODE_KEY, m).catch(() => {});
+  }, []);
+  return <Ctx.Provider value={{ query, setQuery, sort, setSort, filters, setFilters, origin, setOrigin, modeTab, setModeTab }}>{children}</Ctx.Provider>;
 }

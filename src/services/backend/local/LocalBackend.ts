@@ -3,6 +3,7 @@
  * Great for trying Odd Job instantly; for testing between several people,
  * configure Supabase (see README.md) and the app switches to the shared backend.
  */
+import { onBeforeReload } from '../../lifecycle';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AttachmentInput, Category, ID, JobDraftInput, PlatformSettings } from '../../../domain/types';
 import { AppError } from '../errors';
@@ -39,12 +40,27 @@ export class LocalBackend implements Backend {
     return this.loading;
   }
 
+  /**
+   * Saves at most 150 ms after a change. (Beta 1 restarted the wait on every
+   * change, so a steady stream of demo activity could postpone saving and a
+   * reload could lose the latest changes.) Pending data is also written
+   * immediately before a reload or when the app is hidden.
+   */
   private changed() {
-    if (this.saveTimer) clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => {
-      if (this.engine) AsyncStorage.setItem(KEY, JSON.stringify(this.engine.db)).catch(() => {});
-    }, 150);
+    if (!this.saveTimer) this.saveTimer = setTimeout(() => this.flush(), 150);
     this.listeners.forEach((l) => l());
+  }
+
+  flush() {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    if (this.engine) AsyncStorage.setItem(KEY, JSON.stringify(this.engine.db)).catch(() => {});
+  }
+
+  constructor() {
+    onBeforeReload(() => {
+      if (this.saveTimer) this.flush();
+    });
   }
 
   private async uid(): Promise<{ e: LocalEngine; uid: ID }> {

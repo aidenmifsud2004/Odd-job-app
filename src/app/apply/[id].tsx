@@ -120,5 +120,5 @@ function ApplyOption({ value, title, body, active, onPress }: { value: 'advertis
 
 const styles = StyleSheet.create({
   option: { flexDirection: 'row', gap: spacing.md, alignItems: 'center', padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  optionActive: { borderColor: colors.primary, backgroundColor: '#F3EEFB' },
+  optionActive: { borderColor: colors.primary, backgroundColor: colors.selectedSurface },
 });
