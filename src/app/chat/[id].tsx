@@ -91,6 +91,9 @@ export default function Chat() {
         right={
           <View style={{ flexDirection: 'row' }}>
             {c.canArchive && !c.archived ? <IconButton icon="archive-outline" label="Archive chat" onPress={archive} /> : null}
+            {['confirmed', 'in_progress', 'completion_requested', 'disputed'].includes(c.bookingStatus) ? (
+              <IconButton icon="shield-outline" label="Safety" onPress={() => router.push(`/safety/${c.bookingId}`)} testID="chat-safety" />
+            ) : null}
             <IconButton icon="document-text-outline" label="View booking" onPress={() => router.push(`/booking/${c.bookingId}`)} />
           </View>
         }

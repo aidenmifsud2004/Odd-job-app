@@ -191,6 +191,9 @@ async function main() {
 
   // ── Completion safeguard (48h)
   throws(() => e.requestCompletion(A, bk, null, null), 'customer cannot request completion as worker');
+  throws(() => e.requestCompletion(B, bk, 'All done', null), 'completion needs the job to be started first', /Start the job first/);
+  e.requestStart(B, bk);
+  e.confirmStart(A, bk);
   e.requestCompletion(B, bk, 'All done', null);
   advance(47 * 3600);
   e.tick();
@@ -226,6 +229,9 @@ async function main() {
   e.sendMessage(A, convW, { body: 'Is there parking?', attachmentUrl: null, attachmentName: null, attachmentType: null });
   await sim(A, 7);
   ok(/street/i.test(e.getConversation(A, convW).messages.at(-1)?.body ?? ''), 'simulated customer replies in context');
+  e.requestStart(A, booked.booking!.id);
+  await sim(A, 7);
+  ok(e.getBooking(A, booked.booking!.id).status === 'in_progress', 'simulated customer confirms the start');
   e.requestCompletion(A, booked.booking!.id, null, null);
   await sim(A, 11);
   ok(e.getBooking(A, booked.booking!.id).status === 'completed', 'simulated customer confirms completion and releases payment');
@@ -257,6 +263,9 @@ async function main() {
   const bkDemo = e.confirmPayment(A, pay.id, 'succeed').bookingId!;
   await sim(A, 5);
   ok(e.getConversation(A, e.getBooking(A, bkDemo).conversationId!).messages.some((m) => m.senderId === higher.workerId), 'simulated worker messages after booking');
+  await sim(A, 45);
+  ok(e.getBooking(A, bkDemo).startRequestedBy === higher.workerId, 'simulated worker asks to start');
+  e.confirmStart(A, bkDemo);
   await sim(A, 200);
   ok(e.getBooking(A, bkDemo).status === 'completion_requested', 'simulated worker requests completion');
   e.completeJob(A, bkDemo);
@@ -267,6 +276,8 @@ async function main() {
   const job3 = e.publishDraft(A, e.saveDraft(A, draft({ title: 'Paint a fence', categoryId: 'other', priceCents: 6000, pricing: 'fixed' })));
   const app3 = e.applyToJob(B, { jobId: job3, amountCents: null, message: null, termsVersion: 1 });
   const bk3 = e.confirmPayment(A, e.startCheckout(A, app3, 'k3').id, 'succeed').bookingId!;
+  e.requestStart(B, bk3);
+  e.confirmStart(A, bk3);
   e.requestCompletion(B, bk3, null, null);
   e.raiseDispute(A, bk3, { reason: 'Work not finished', description: 'Half the fence left', attachmentUrl: null });
   advance(49 * 3600);

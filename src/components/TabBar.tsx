@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../state/AppProvider';
+import { ActiveJobBanner } from './ActiveJobBanner';
 import { colors, shadow, spacing, fs } from '../theme/tokens';
 import { Icon, type IconName } from './ui/Icon';
 import { Text } from './ui/Text';
@@ -19,7 +20,9 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const { unread } = useApp();
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
+    <View style={{ backgroundColor: colors.background }}>
+      <ActiveJobBanner />
+      <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
       {state.routes.map((route, index) => {
         const focused = state.index === index;
         if (route.name === 'new') {
@@ -61,6 +64,7 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
           </Pressable>
         );
       })}
+      </View>
     </View>
   );
 }

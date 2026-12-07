@@ -24,12 +24,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     minHeight: 36,
+    maxWidth: '100%',
     paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xxs,
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.borderStrong,
   },
   selected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  text: { fontSize: fs(15), fontWeight: '500', color: colors.text },
+  // Long labels wrap instead of running off screen at larger text sizes.
+  text: { fontSize: fs(15), fontWeight: '500', color: colors.text, flexShrink: 1 },
 });

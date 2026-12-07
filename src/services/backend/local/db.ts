@@ -20,6 +20,7 @@ import type {
   PricingType,
   Profile,
   Qualification,
+  ReviewDispute,
   ScheduleType,
 } from '../../../domain/types';
 
@@ -99,6 +100,11 @@ export interface BookingRow {
   amountCents: number;
   feeCents: number;
   totalCents: number;
+  startRequestedBy: ID | null;
+  startRequestedAt: string | null;
+  startedAt: string | null;
+  sessionStartedAt: string | null;
+  sessionsCompleted: number;
   completionRequestedAt: string | null;
   autoReleaseAt: string | null;
   reminderSentAt: string | null;
@@ -138,9 +144,18 @@ export interface ReviewRow {
   role: 'customer_to_worker' | 'worker_to_customer';
   rating: number;
   body: string | null;
+  tags: string[];
   jobTitle: string;
   createdAt: string;
   publishedAt: string | null;
+  /** Hidden by Odd Job after a review dispute (never deleted: kept for the admin record). */
+  removedAt: string | null;
+  amendedAt: string | null;
+}
+
+export interface ReviewDisputeRow extends ReviewDispute {
+  /** The review text before an amendment (admin record). */
+  originalBody: string | null;
 }
 
 export interface NotificationRow {
@@ -162,6 +177,12 @@ export interface ReportRow {
   targetId: ID;
   reason: string;
   createdAt: string;
+  /** 'safety' reports are linked to a booking and stay open until Odd Job closes them. */
+  kind: 'general' | 'safety';
+  bookingId: ID | null;
+  status: 'open' | 'closed';
+  closedAt: string | null;
+  closedNote: string | null;
 }
 
 export interface AuditRow {
@@ -192,6 +213,7 @@ export interface LocalDB {
   conversationStates: ConversationStateRow[];
   messages: Message[];
   reviews: ReviewRow[];
+  reviewDisputes: ReviewDisputeRow[];
   notifications: NotificationRow[];
   disputes: Dispute[];
   reports: ReportRow[];
@@ -215,13 +237,32 @@ export function migrateDB(raw: unknown): LocalDB | null {
   if (!Array.isArray(db.users) || !Array.isArray(db.profiles) || !Array.isArray(db.jobs)) return null;
   const arrays = [
     'qualifications', 'portfolio', 'categories', 'applications', 'offers', 'payments', 'bookings', 'payouts',
-    'conversations', 'conversationStates', 'messages', 'reviews', 'notifications', 'disputes', 'reports', 'blocks', 'audit',
+    'conversations', 'conversationStates', 'messages', 'reviews', 'reviewDisputes', 'notifications', 'disputes', 'reports', 'blocks', 'audit',
   ] as const;
   for (const k of arrays) if (!Array.isArray(db[k])) (db as Record<string, unknown>)[k] = [];
   for (const j of db.jobs) {
     if (j.endAt === undefined) j.endAt = null;
     if (j.dailyMinutes === undefined) j.dailyMinutes = null;
     if (j.scheduleNotes === undefined) j.scheduleNotes = null;
+  }
+  for (const b of db.bookings) {
+    if (b.startRequestedBy === undefined) b.startRequestedBy = null;
+    if (b.startRequestedAt === undefined) b.startRequestedAt = null;
+    if (b.startedAt === undefined) b.startedAt = null;
+    if (b.sessionStartedAt === undefined) b.sessionStartedAt = null;
+    if (b.sessionsCompleted === undefined) b.sessionsCompleted = 0;
+  }
+  for (const r of db.reviews) {
+    if (!Array.isArray(r.tags)) r.tags = [];
+    if (r.removedAt === undefined) r.removedAt = null;
+    if (r.amendedAt === undefined) r.amendedAt = null;
+  }
+  for (const r of db.reports) {
+    if (r.kind === undefined) r.kind = 'general';
+    if (r.bookingId === undefined) r.bookingId = null;
+    if (r.status === undefined) r.status = 'open';
+    if (r.closedAt === undefined) r.closedAt = null;
+    if (r.closedNote === undefined) r.closedNote = null;
   }
   db.version = DB_VERSION;
   return db;

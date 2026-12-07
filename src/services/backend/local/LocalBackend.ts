@@ -174,7 +174,14 @@ export class LocalBackend implements Backend {
     return this.run((e, u) => e.raiseDispute(u, id, { reason: i.reason, description: i.description, attachmentUrl: i.attachment?.uri ?? null }));
   }
   cancelBooking(id: ID, reason: string) { return this.run((e, u) => e.cancelBooking(u, id, reason)); }
-  submitReview(id: ID, r: number, b: string | null) { return this.run((e, u) => e.submitReview(u, id, r, b)); }
+  submitReview(id: ID, r: number, b: string | null, tags: string[]) { return this.run((e, u) => e.submitReview(u, id, r, b, tags)); }
+  requestStart(id: ID) { return this.run((e, u) => e.requestStart(u, id)); }
+  confirmStart(id: ID) { return this.run((e, u) => e.confirmStart(u, id)); }
+  endSession(id: ID) { return this.run((e, u) => e.endSession(u, id)); }
+  resumeSession(id: ID) { return this.run((e, u) => e.resumeSession(u, id)); }
+  disputeReview(id: ID, i: { reason: string; explanation: string; evidence: AttachmentInput | null }) {
+    return this.run((e, u) => e.disputeReview(u, id, { reason: i.reason, explanation: i.explanation, evidenceUrl: i.evidence?.uri ?? null }));
+  }
 
   // Messaging
   listConversations() { return this.run((e, u) => e.listConversations(u)); }
@@ -200,6 +207,7 @@ export class LocalBackend implements Backend {
   // Safety
   report(t: 'user' | 'job' | 'message', id: ID, reason: string) { return this.run((e, u) => e.report(u, t, id, reason)); }
   blockUser(id: ID) { return this.run((e, u) => e.blockUser(u, id)); }
+  async reportSafety(id: ID, i: { category: string; description: string }) { await this.run((e, u) => e.reportSafety(u, id, i)); }
 
   async tick() {
     const e = await this.e();
@@ -228,6 +236,8 @@ export class LocalBackend implements Backend {
   adminSetJobDisabled(id: ID, d: boolean) { return this.run((e, u) => e.adminSetJobDisabled(u, id, d)); }
   adminUpdateSettings(p: Partial<PlatformSettings>) { return this.run((e, u) => e.adminUpdateSettings(u, p)); }
   adminSetCategory(c: Category) { return this.run((e, u) => e.adminSetCategory(u, c)); }
+  adminReviewDispute(id: ID, a: 'start' | 'keep' | 'amend' | 'remove', n: string, b: string | null) { return this.run((e, u) => e.adminReviewDispute(u, id, a, n, b)); }
+  adminCloseReport(id: ID, n: string) { return this.run((e, u) => e.adminCloseReport(u, id, n)); }
 
   subscribe(cb: () => void) {
     this.listeners.add(cb);

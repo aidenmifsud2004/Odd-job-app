@@ -92,3 +92,23 @@ export function initials(name: string): string {
 export function ratingLabel(avg: number | null): string {
   return avg == null ? 'New' : avg.toFixed(1);
 }
+
+/** Elapsed time as a stopwatch, e.g. "1:05:09" (or "5:09" under an hour). */
+export function stopwatch(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
+
+/** Elapsed time in words for screen readers and captions, e.g. "1 hour 5 minutes". */
+export function elapsedWords(ms: number): string {
+  const mins = Math.max(0, Math.floor(ms / 60000));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  const parts = [];
+  if (h) parts.push(`${h} ${h === 1 ? 'hour' : 'hours'}`);
+  parts.push(`${m} ${m === 1 ? 'minute' : 'minutes'}`);
+  return parts.join(' ');
+}

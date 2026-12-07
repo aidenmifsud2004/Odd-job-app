@@ -6,7 +6,18 @@ Last updated: 6 December 2026 (job pictures, Explore refresh and confirmation sc
 
 - Phase 1 (themes, text sizes, accessibility review, simpler Explore) — done and tested.
 - Phase 2 (calendar, chat archive, help centre, multi-day jobs and new durations, applicant sorting and filters) — done and tested: `npm run test:engine` (116 + 49 checks), `npm run test:db` (119 checks), and a browser walkthrough at phone size in local demo mode. Supabase projects set up before Beta 2.0 need migration `20261207000005`.
-- Phases 3–4 — in progress.
+- Phase 3 (Start job and the on-job screen, active job banner, review tags and profile highlights, review disputes, safety tools and safety reports) — done and tested: `npm run test:engine` (119 + 88 checks), `npm run test:db` (156 checks), and a browser walkthrough at phone size in local demo mode (Classic lavender/standard text and Dark/extra-large text). Supabase projects set up before Beta 2.0 need migrations `20261207000005` and `20261207000006`.
+- Phase 4 (ASAP completion bonus) — in progress.
+
+### Phase 3 limitations (by design or not yet verified)
+
+- **Safety check-in reminders only work while Odd Job is open.** A closed web app (or a locked phone with Safari in the background) cannot show reminders. A missed check-in alerts no one — the app says so on the Safety screen and in the reminder itself.
+- **No automatic alerts or tracking.** Odd Job never contacts the trusted contact, the police or anyone else. Sharing uses the phone's share sheet (or copies the text when sharing isn't available) and only after the person confirms what will be shared. Texting the trusted contact opens the phone's Messages app with the text filled in; the person presses send.
+- **The trusted contact, check-in reminders and the arrived/left log are stored on this device only** (not synced between devices and not sent to the server).
+- **Calling 112** uses a `tel:` link. In a desktop browser it was checked that the button asks for confirmation first; placing a call was **not** tested on a real phone.
+- **Safety reports are read by the founder**, not a 24-hour team; the app says so.
+- **Review dispute decisions on reviews written by demo people are simulated** (about 20 seconds to “Under review”, about a minute to a decision) and labelled as simulated. Real disputes wait for the founder in Admin → Disputes.
+- **Older bookings:** bookings that were already “Booked” before this update need the new Start job step before completion can be requested. Completion requests already sent keep working, and the customer can still confirm or the 48-hour release still happens.
 
 ## What was actually tested
 

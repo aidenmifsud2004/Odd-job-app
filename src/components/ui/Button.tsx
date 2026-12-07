@@ -69,9 +69,10 @@ export function Button({ title, onPress, variant = 'primary', size = 'md', icon,
   );
 }
 
-export function IconButton({ icon, onPress, label, color = colors.text, badge, size = 22, style }: { icon: IconName; onPress?: () => void; label: string; color?: string; badge?: number; size?: number; style?: ViewStyle }) {
+export function IconButton({ icon, onPress, label, color = colors.text, badge, size = 22, style, testID }: { icon: IconName; onPress?: () => void; label: string; color?: string; badge?: number; size?: number; style?: ViewStyle; testID?: string }) {
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}

@@ -7,6 +7,7 @@ import { countdown, dateTime, euro } from '../../domain/format';
 import { scheduleText } from '../../domain/schedule';
 import { jobDurationLong } from '../../domain/duration';
 import { BOOKING_STATUS_LABEL } from '../../domain/status';
+import { REVIEW_DISPUTE_STATUS, SAFETY_CATEGORIES, tagLabel, type ReviewRole } from '../../domain/reviewTags';
 import { useNow } from '../../hooks/useNow';
 import { backend } from '../../services/backend';
 import { friendlyError } from '../../services/backend/errors';
@@ -29,7 +30,14 @@ export default function BookingScreen() {
   const isCustomer = b.viewerRole === 'customer';
   const other = isCustomer ? b.worker : b.customer;
   const st = BOOKING_STATUS_LABEL[b.status];
-  const live = b.status === 'confirmed' || b.status === 'completion_requested';
+  const live = b.status === 'confirmed' || b.status === 'in_progress' || b.status === 'completion_requested';
+  const started = b.status === 'in_progress' || b.status === 'completion_requested';
+  const me = isCustomer ? b.customer.id : b.worker.id;
+  const first = other.name.split(' ')[0];
+  const remote = b.job.mode === 'remote';
+  const iAskedToStart = b.status === 'confirmed' && b.startRequestedBy === me;
+  const theyAskedToStart = b.status === 'confirmed' && !!b.startRequestedBy && b.startRequestedBy !== me;
+  const showSafety = !remote && (live || b.status === 'disputed');
 
   const run = async (key: string, fn: () => Promise<unknown>, msg: string) => {
     setBusy(key);
@@ -51,6 +59,39 @@ export default function BookingScreen() {
       confirmLabel: 'Yes, job complete',
     });
     if (ok) run('complete', () => backend.completeJob(b.id), 'Job complete — payment released');
+  };
+  const start = async () => {
+    const ok = await fb.confirm(
+      theyAskedToStart
+        ? {
+            title: remote ? 'Ready to begin?' : 'Confirm you’re both there?',
+            message: remote ? `${first} is ready to begin. Confirming starts the job for both of you.` : `${first} says they’re ready. Only confirm once you’re together at the job.`,
+            confirmLabel: 'Confirm start',
+          }
+        : {
+            title: 'Start the job?',
+            message: remote
+              ? `We’ll ask ${first} to confirm they’re ready to begin. The job starts once they confirm.`
+              : `Tap this when you’re both at the job. We’ll ask ${first} to confirm, then the job starts.`,
+            confirmLabel: 'Start job',
+          },
+    );
+    if (!ok) return;
+    setBusy('start');
+    try {
+      if (theyAskedToStart) {
+        await backend.confirmStart(b.id);
+        router.push(`/active/${b.id}`);
+      } else {
+        await backend.requestStart(b.id);
+        fb.toast(`Waiting for ${first} to confirm`);
+      }
+      reload();
+    } catch (e) {
+      fb.toast(friendlyError(e), { tone: 'error' });
+    } finally {
+      setBusy(null);
+    }
   };
   const cancel = async () => {
     const reason = await fb.prompt({
@@ -90,6 +131,31 @@ export default function BookingScreen() {
           <Text variant="bodyStrong">{`Dispute resolved: ${b.dispute.resolution === 'refund' ? 'refund to customer' : b.dispute.resolution === 'release' ? 'payment released to worker' : 'settlement'}`}</Text>
           {b.dispute.resolutionNote ? <Text variant="caption" color={colors.text}>{b.dispute.resolutionNote}</Text> : null}
         </Notice>
+      ) : null}
+
+      {b.status === 'confirmed' ? (
+        <Card style={{ marginTop: spacing.lg, gap: spacing.sm }} testID="start-card">
+          <Text variant="bodyStrong">{theyAskedToStart ? `${first} is ready to start` : iAskedToStart ? `Waiting for ${first}` : 'Ready when you are'}</Text>
+          <Text variant="caption" color={colors.text}>
+            {theyAskedToStart
+              ? remote ? 'Confirm when you’re ready to begin the work.' : 'Confirm once you’re both at the job.'
+              : iAskedToStart
+                ? `You asked to start. The job begins when ${first} confirms.`
+                : remote ? 'When you’re ready to begin, tap Start job. The other person confirms, then the job is in progress.' : 'When you’re both at the job, one of you taps Start job and the other confirms.'}
+          </Text>
+          {iAskedToStart ? (
+            <Badge label="Start requested" tone="primary" icon="hourglass-outline" small />
+          ) : (
+            <Button title={theyAskedToStart ? 'Confirm start' : 'Start job'} icon="play-circle-outline" size="lg" full loading={busy === 'start'} onPress={start} testID={theyAskedToStart ? 'confirm-start' : 'start-job'} />
+          )}
+        </Card>
+      ) : null}
+      {started ? (
+        <Card style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+          <Text variant="bodyStrong">{b.status === 'completion_requested' ? 'Completion requested' : 'This job is in progress'}</Text>
+          {b.startedAt ? <Text variant="caption">{`Started ${dateTime(b.startedAt)}`}</Text> : null}
+          <Button title="Open job screen" icon="open-outline" size="lg" full onPress={() => router.push(`/active/${b.id}`)} testID="open-active" />
+        </Card>
       ) : null}
 
       <Card style={{ marginTop: spacing.lg, gap: spacing.md }}>
@@ -132,6 +198,7 @@ export default function BookingScreen() {
               <>
                 <Text variant="bodyStrong">Your review</Text>
                 {b.review.myReview ? <Stars value={b.review.myReview.rating} /> : null}
+                {b.review.myReview?.tags.length ? <TagRow role={isCustomer ? 'customer_to_worker' : 'worker_to_customer'} tags={b.review.myReview.tags} /> : null}
                 {b.review.myReview?.body ? <Text variant="body">{b.review.myReview.body}</Text> : null}
               </>
             ) : b.review.canReview ? (
@@ -147,8 +214,20 @@ export default function BookingScreen() {
             {b.review.theirReview ? (
               <>
                 <Stars value={b.review.theirReview.rating} />
+                {b.review.theirReview.tags.length ? <TagRow role={b.review.theirReview.role} tags={b.review.theirReview.tags} /> : null}
                 {b.review.theirReview.body ? <Text variant="body">{b.review.theirReview.body}</Text> : null}
+                {b.review.theirReview.amended ? <Text variant="caption">Edited after a review dispute</Text> : null}
+                {b.review.theirReviewDispute ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
+                    <Badge label={`Dispute: ${REVIEW_DISPUTE_STATUS[b.review.theirReviewDispute.status].label}`} tone={REVIEW_DISPUTE_STATUS[b.review.theirReviewDispute.status].tone} small />
+                    <Button title="View dispute" variant="ghost" size="sm" onPress={() => router.push(`/review-dispute/${b.id}`)} testID="view-review-dispute" />
+                  </View>
+                ) : (
+                  <Button title="Dispute this review" icon="flag-outline" variant="ghost" size="sm" onPress={() => router.push(`/review-dispute/${b.id}`)} testID="dispute-review" />
+                )}
               </>
+            ) : b.review.theirReviewDispute?.outcome === 'removed' ? (
+              <Text variant="caption">This review was removed after your dispute.</Text>
             ) : (
               <Text variant="caption">
                 {b.review.windowClosed
@@ -162,21 +241,36 @@ export default function BookingScreen() {
         </Section>
       ) : null}
 
+      {b.mySafetyReports.length ? (
+        <Section title="Your safety reports">
+          <Card style={{ gap: spacing.sm }}>
+            {b.mySafetyReports.map((r) => (
+              <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                <Badge label={r.status === 'open' ? 'Open' : 'Closed'} tone={r.status === 'open' ? 'warning' : 'muted'} small />
+                <Text variant="caption" style={{ flex: 1 }}>{`${SAFETY_CATEGORIES.find((c) => c.id === r.category)?.label ?? 'Safety concern'} · ${dateTime(r.createdAt)}`}</Text>
+              </View>
+            ))}
+            <Text variant="caption">Reports are read by the Odd Job beta team. They don’t alert the police or emergency services — in an emergency call 112.</Text>
+          </Card>
+        </Section>
+      ) : null}
+
       <Section title="Actions">
         <View style={{ gap: spacing.sm }}>
-          {isCustomer && live ? <Button title="Job complete" icon="checkmark-circle-outline" size="lg" full loading={busy === 'complete'} onPress={complete} testID="job-complete" /> : null}
-          {!isCustomer && b.status === 'confirmed' ? <Button title="Request completion" icon="flag-outline" size="lg" full onPress={() => router.push(`/request-completion/${b.id}`)} testID="request-completion" /> : null}
+          {isCustomer && started ? <Button title="Job complete" icon="checkmark-circle-outline" size="lg" full loading={busy === 'complete'} onPress={complete} testID="job-complete" /> : null}
+          {!isCustomer && b.status === 'in_progress' ? <Button title="Request completion" icon="flag-outline" size="lg" full onPress={() => router.push(`/request-completion/${b.id}`)} testID="request-completion" /> : null}
           {live ? <Button title="Raise a dispute" icon="alert-circle-outline" variant="outline" full onPress={() => router.push(`/dispute/${b.id}`)} testID="raise-dispute" /> : null}
-          {live ? <Button title="Cancel booking" variant="danger" full loading={busy === 'cancel'} onPress={cancel} testID="cancel-booking" /> : null}
+          {showSafety ? <Button title="Safety" icon="shield-outline" variant="outline" full onPress={() => router.push(`/safety/${b.id}`)} testID="open-safety" /> : null}
+          {b.status === 'confirmed' ? <Button title="Cancel booking" variant="danger" full loading={busy === 'cancel'} onPress={cancel} testID="cancel-booking" /> : null}
           {!live ? <Button title="View job listing" variant="ghost" onPress={() => router.push(`/job/${b.jobId}`)} /> : null}
         </View>
       </Section>
 
-      {settings.betaToolsEnabled && (b.status === 'completion_requested' || (b.status === 'completed' && !b.review.windowClosed) || (b.status === 'confirmed' && isCustomer && b.worker.isDemo)) ? (
+      {settings.betaToolsEnabled && (b.status === 'completion_requested' || (b.status === 'completed' && !b.review.windowClosed) || ((b.status === 'confirmed' || b.status === 'in_progress') && isCustomer && b.worker.isDemo)) ? (
         <Section title="Beta testing tools">
           <Card style={{ gap: spacing.sm, borderStyle: 'dashed' }}>
             <Text variant="caption">These shortcuts exist only in the beta so you can test time-based rules without waiting.</Text>
-            {b.status === 'confirmed' && isCustomer && b.worker.isDemo ? (
+            {(b.status === 'confirmed' || b.status === 'in_progress') && isCustomer && b.worker.isDemo ? (
               <Button title="Simulate a completion request" variant="outline" size="sm" loading={busy === 'sim'} onPress={() => run('sim', () => simulateCompletionRequest(backend, b.id), 'Completion requested by the demo worker')} />
             ) : null}
             {b.status === 'completion_requested' ? (
@@ -189,6 +283,14 @@ export default function BookingScreen() {
         </Section>
       ) : null}
     </Screen>
+  );
+}
+
+function TagRow({ role, tags }: { role: ReviewRole; tags: string[] }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+      {tags.map((t) => <Badge key={t} label={tagLabel(role, t)} small plain />)}
+    </View>
   );
 }
 

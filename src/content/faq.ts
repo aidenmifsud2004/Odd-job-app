@@ -67,7 +67,7 @@ export const FAQ: FaqCategory[] = [
       { q: 'When is the worker paid?', a: 'When the customer confirms the job is complete. If the worker asks for completion and the customer doesn’t respond, the payment is released automatically after {releaseHours} hours unless a dispute is raised.' },
       { q: 'What is the ASAP completion bonus?', a: 'Customers can add an optional bonus to an ASAP job, paid only if the work is completed within a set time of the booking — for example €30 plus a €10 bonus if done within 3 hours (up to €40). The standard payment is never reduced. The worker’s completion request time is what counts, so a slow confirmation by the customer doesn’t cost the worker the bonus.' },
       { q: 'What happens to the bonus if the deadline is missed?', a: 'The bonus (and its share of the fee) is held for 48 hours in case the worker disputes it, then refunded to the customer (simulated). The standard payment is unaffected.' },
-      { q: 'What if a booking is cancelled?', a: 'Cancelling before the payment is released gives the customer a full simulated refund. Partially completed work can be settled through a dispute.' },
+      { q: 'What if a booking is cancelled?', a: 'A booking can be cancelled until the job starts, with a full simulated refund to the customer. Once the job has started it can’t be cancelled — if it can’t be finished, raise a dispute so partly completed work can be settled.' },
     ],
   },
   {

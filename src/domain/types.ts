@@ -43,6 +43,7 @@ export type ApplicationStatus =
 
 export type BookingStatus =
   | 'confirmed'
+  | 'in_progress'
   | 'completion_requested'
   | 'disputed'
   | 'completed'
@@ -141,8 +142,38 @@ export interface PublicReview {
   role: 'customer_to_worker' | 'worker_to_customer';
   rating: number;
   body: string | null;
+  /** Quick reason tags (ids from domain/reviewTags.ts). */
+  tags: string[];
   jobTitle: string;
   publishedAt: ISODate;
+  /** True when Odd Job amended the text after a review dispute. */
+  amended: boolean;
+}
+
+export type ReviewDisputeReason = 'false' | 'offensive' | 'harassment' | 'unrelated' | 'private' | 'fraud' | 'other';
+export type ReviewDisputeStatus = 'submitted' | 'under_review' | 'resolved' | 'rejected';
+
+export interface ReviewDispute {
+  id: ID;
+  reviewId: ID;
+  raisedBy: ID;
+  reason: ReviewDisputeReason;
+  explanation: string;
+  evidenceUrl: string | null;
+  status: ReviewDisputeStatus;
+  /** kept → status rejected; amended / removed → status resolved. */
+  outcome: 'kept' | 'amended' | 'removed' | null;
+  adminNote: string | null;
+  /** Decided automatically by the beta simulator (only for reviews written by demo people). */
+  simulated: boolean;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export interface ProfileHighlight {
+  role: 'customer_to_worker' | 'worker_to_customer';
+  tag: string;
+  count: number;
 }
 
 export interface ProfileDetails {
@@ -151,6 +182,8 @@ export interface ProfileDetails {
   portfolio: PortfolioItem[];
   stats: ProfileStats;
   reviews: PublicReview[];
+  /** Positive tags mentioned repeatedly (only once there are enough reviews). */
+  highlights: ProfileHighlight[];
 }
 
 /** Lightweight person summary used on cards and lists. */
@@ -263,6 +296,14 @@ export interface BookingSummary {
   amountCents: number;
   feeCents: number;
   totalCents: number;
+  /** Who tapped "Start job" first (the other person confirms). */
+  startRequestedBy: ID | null;
+  startRequestedAt: ISODate | null;
+  /** When both confirmed the start (status became in_progress). */
+  startedAt: ISODate | null;
+  /** Current work session (multi-day jobs can end a day's session). Null while paused. */
+  sessionStartedAt: ISODate | null;
+  sessionsCompleted: number;
   completionRequestedAt: ISODate | null;
   autoReleaseAt: ISODate | null;
   completedAt: ISODate | null;
@@ -315,9 +356,11 @@ export interface Dispute {
 export interface MyReviewState {
   canReview: boolean;
   submitted: boolean;
-  myReview: { rating: number; body: string | null } | null;
+  myReview: { rating: number; body: string | null; tags: string[] } | null;
   /** The other party's review, once published. */
   theirReview: PublicReview | null;
+  /** The viewer's dispute about the review they received, if any. */
+  theirReviewDispute: ReviewDispute | null;
   theirSubmitted: boolean;
   windowClosed: boolean;
 }
@@ -332,6 +375,8 @@ export interface BookingDetails extends BookingSummary {
   dispute: Dispute | null;
   conversationId: ID | null;
   review: MyReviewState;
+  /** Safety concerns the viewer reported about this booking. */
+  mySafetyReports: { id: ID; category: string; status: 'open' | 'closed'; createdAt: ISODate }[];
 }
 
 export interface HiringItem {
@@ -436,7 +481,8 @@ export interface AdminOverview {
   payments: (Payment & { jobTitle: string })[];
   simulatedFeesCollectedCents: number;
   disputes: (Dispute & { jobTitle: string; raisedByName: string; amountCents: number })[];
-  reports: { id: ID; reporterName: string; targetType: string; targetId: ID; reason: string; createdAt: ISODate }[];
+  reports: { id: ID; reporterName: string; targetType: string; targetId: ID; reason: string; createdAt: ISODate; kind: 'general' | 'safety'; bookingId: ID | null; status: 'open' | 'closed' }[];
+  reviewDisputes: (ReviewDispute & { reviewRating: number; reviewBody: string | null; reviewTags: string[]; reviewerName: string; raisedByName: string; jobTitle: string; reviewRemoved: boolean })[];
   demoCounts: { demoJobs: number; demoApplications: number; demoBookings: number };
   categories: Category[];
   settings: PlatformSettings;

@@ -36,13 +36,16 @@ import type {
   PlatformSettings,
   Profile,
   ProfileDetails,
+  ProfileHighlight,
+  ReviewDispute,
   PublicReview,
   RatingSummary,
   WorkingItem,
 } from '../../../domain/types';
 import { AppError } from '../errors';
 import type { DemoAction, DemoJobSeed, DemoState, JobEditPatch, ProfilePatch } from '../types';
-import { DEMO_PEOPLE } from '../../demo/content';
+import { DEMO_PEOPLE, demoSeedReviewTags } from '../../demo/content';
+import { HIGHLIGHT_MIN_MENTIONS, HIGHLIGHT_MIN_REVIEWS, MAX_REVIEW_TAGS, REVIEW_DISPUTE_REASONS, SAFETY_CATEGORIES, tagAllowed } from '../../../domain/reviewTags';
 import { DB_VERSION, type ApplicationRow, type BookingRow, type JobRow, type LocalDB, type ProfileRow } from './db';
 
 export function uuid(): string {
@@ -68,7 +71,7 @@ export function hashPassword(email: string, password: string): string {
 }
 
 const ACTIVE_APP = ['pending', 'countered'];
-const ACTIVE_BOOKING = ['confirmed', 'completion_requested', 'disputed'];
+const ACTIVE_BOOKING = ['confirmed', 'in_progress', 'completion_requested', 'disputed'];
 /** Completed chats move to Archived automatically after this many days. */
 export const AUTO_ARCHIVE_DAYS = 7;
 const fail = (msg: string, code = 'rule'): never => {
@@ -94,6 +97,7 @@ export function emptyDB(): LocalDB {
     conversationStates: [],
     messages: [],
     reviews: [],
+    reviewDisputes: [],
     notifications: [],
     disputes: [],
     reports: [],
@@ -128,7 +132,7 @@ function seedDemoPeople(db: LocalDB, now: Date) {
     p.portfolio.forEach((it) => db.portfolio.push({ id: uuid(), userId: p.id, photoUrl: it.photo, title: it.title, description: it.description }));
   }
   for (const p of DEMO_PEOPLE) {
-    for (const r of p.reviewsReceived) {
+    for (const [i, r] of p.reviewsReceived.entries()) {
       const at = new Date(now.getTime() - r.daysAgo * 86400000).toISOString();
       db.reviews.push({
         id: uuid(),
@@ -138,9 +142,12 @@ function seedDemoPeople(db: LocalDB, now: Date) {
         role: r.role,
         rating: r.rating,
         body: r.body,
+        tags: demoSeedReviewTags(r.role, r.rating, i),
         jobTitle: r.jobTitle,
         createdAt: at,
         publishedAt: at,
+        removedAt: null,
+        amendedAt: null,
       });
     }
   }
@@ -271,7 +278,7 @@ export class LocalEngine {
   }
 
   rating(userId: ID, role: 'customer_to_worker' | 'worker_to_customer'): RatingSummary {
-    const rs = this.db.reviews.filter((r) => r.revieweeId === userId && r.role === role && r.publishedAt);
+    const rs = this.db.reviews.filter((r) => r.revieweeId === userId && r.role === role && r.publishedAt && !r.removedAt);
     if (!rs.length) return { average: null, count: 0 };
     return { average: Math.round((rs.reduce((s, r) => s + r.rating, 0) / rs.length) * 10) / 10, count: rs.length };
   }
@@ -297,7 +304,7 @@ export class LocalEngine {
 
   private publicReviews(userId: ID): PublicReview[] {
     return this.db.reviews
-      .filter((r) => r.revieweeId === userId && r.publishedAt)
+      .filter((r) => r.revieweeId === userId && r.publishedAt && !r.removedAt)
       .sort((a, b) => (b.publishedAt! < a.publishedAt! ? -1 : 1))
       .map((r) => this.toPublicReview(r));
   }
@@ -312,9 +319,28 @@ export class LocalEngine {
       role: r.role,
       rating: r.rating,
       body: r.body,
+      tags: [...r.tags],
       jobTitle: r.jobTitle,
       publishedAt: r.publishedAt!,
+      amended: !!r.amendedAt,
     };
+  }
+
+  /** Positive tags mentioned at least twice, once someone has at least three published reviews in that role. */
+  private highlights(userId: ID): ProfileHighlight[] {
+    const out: ProfileHighlight[] = [];
+    for (const role of ['customer_to_worker', 'worker_to_customer'] as const) {
+      const rs = this.db.reviews.filter((r) => r.revieweeId === userId && r.role === role && r.publishedAt && !r.removedAt);
+      if (rs.length < HIGHLIGHT_MIN_REVIEWS) continue;
+      const counts = new Map<string, number>();
+      for (const r of rs) for (const t of r.tags) if (tagAllowed(role, 5, t)) counts.set(t, (counts.get(t) ?? 0) + 1);
+      [...counts.entries()]
+        .filter(([, n]) => n >= HIGHLIGHT_MIN_MENTIONS)
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .slice(0, 4)
+        .forEach(([tag, count]) => out.push({ role, tag, count }));
+    }
+    return out;
   }
 
   private jobSummary(j: JobRow): JobSummary {
@@ -369,6 +395,11 @@ export class LocalEngine {
       amountCents: b.amountCents,
       feeCents: b.feeCents,
       totalCents: b.totalCents,
+      startRequestedBy: b.startRequestedBy,
+      startRequestedAt: b.startRequestedAt,
+      startedAt: b.startedAt,
+      sessionStartedAt: b.sessionStartedAt,
+      sessionsCompleted: b.sessionsCompleted,
       completionRequestedAt: b.completionRequestedAt,
       autoReleaseAt: b.autoReleaseAt,
       completedAt: b.completedAt,
@@ -408,6 +439,7 @@ export class LocalEngine {
         customerRating: this.rating(userId, 'worker_to_customer'),
       },
       reviews: this.publicReviews(userId),
+      highlights: this.highlights(userId),
     };
   }
 
@@ -993,6 +1025,11 @@ export class LocalEngine {
       amountCents: p!.amountCents,
       feeCents: p!.feeCents,
       totalCents: p!.totalCents,
+      startRequestedBy: null,
+      startRequestedAt: null,
+      startedAt: null,
+      sessionStartedAt: null,
+      sessionsCompleted: 0,
       completionRequestedAt: null,
       autoReleaseAt: null,
       reminderSentAt: null,
@@ -1060,12 +1097,22 @@ export class LocalEngine {
       review: {
         canReview: b.status === 'completed' && !mine && !windowClosed,
         submitted: !!mine,
-        myReview: mine ? { rating: mine.rating, body: mine.body } : null,
-        theirReview: theirs && theirs.publishedAt ? this.toPublicReview(theirs) : null,
+        myReview: mine ? { rating: mine.rating, body: mine.body, tags: [...mine.tags] } : null,
+        theirReview: theirs && theirs.publishedAt && !theirs.removedAt ? this.toPublicReview(theirs) : null,
+        theirReviewDispute: theirs ? this.disputeView(this.db.reviewDisputes.find((d) => d.reviewId === theirs.id && d.raisedBy === uid)) : null,
         theirSubmitted: !!theirs,
         windowClosed,
       },
+      mySafetyReports: this.db.reports
+        .filter((r) => r.kind === 'safety' && r.bookingId === b.id && r.reporterId === uid)
+        .map((r) => ({ id: r.id, category: r.targetType === 'booking' ? r.reason.split(':')[0] : 'other', status: r.status, createdAt: r.createdAt })),
     };
+  }
+
+  private disputeView(d: LocalDB['reviewDisputes'][number] | undefined): ReviewDispute | null {
+    if (!d) return null;
+    const { originalBody: _o, ...rest } = d;
+    return { ...rest };
   }
 
   private release(b: BookingRow, actor: ID | null, reason: string) {
@@ -1096,7 +1143,7 @@ export class LocalEngine {
     if (b.customerId !== uid) fail('Only the customer can confirm the job is complete.', 'forbidden');
     if (b.status === 'completed') fail('This job is already complete.', 'already_released');
     if (b.status === 'disputed') fail('This booking is under dispute. Payment release is paused until it is resolved.');
-    if (b.status !== 'confirmed' && b.status !== 'completion_requested') fail('This booking can’t be completed.');
+    if (!['confirmed', 'in_progress', 'completion_requested'].includes(b.status)) fail('This booking can’t be completed.');
     this.release(b, uid, 'customer_confirmed');
     this.changed();
   }
@@ -1104,9 +1151,11 @@ export class LocalEngine {
   requestCompletion(uid: ID, bookingId: ID, note: string | null, attachment: { url: string; name: string; kind: 'image' | 'file' } | null) {
     const b = this.booking(bookingId);
     if (b.workerId !== uid) fail('Only the worker can request completion.', 'forbidden');
-    if (b.status !== 'confirmed') fail(b.status === 'completion_requested' ? 'You have already requested completion.' : 'Completion can’t be requested for this booking.');
+    if (b.status === 'confirmed') fail('Start the job first: tap “Start job” on the booking.');
+    if (b.status !== 'in_progress') fail(b.status === 'completion_requested' ? 'You have already requested completion.' : 'Completion can’t be requested for this booking.');
     const now = this.clock();
     b.status = 'completion_requested';
+    b.sessionStartedAt = null;
     b.completionRequestedAt = now.toISOString();
     b.autoReleaseAt = new Date(now.getTime() + this.s.completionWindowHours * 3600000).toISOString();
     const conv = this.convForBooking(b.id);
@@ -1133,7 +1182,7 @@ export class LocalEngine {
   raiseDispute(uid: ID, bookingId: ID, input: { reason: string; description: string | null; attachmentUrl: string | null }) {
     const b = this.booking(bookingId);
     this.party(uid, b);
-    if (b.status !== 'confirmed' && b.status !== 'completion_requested') fail('A dispute can’t be raised for this booking.');
+    if (!['confirmed', 'in_progress', 'completion_requested'].includes(b.status)) fail('A dispute can’t be raised for this booking.');
     if (input.reason.trim().length < 3) fail('Please choose a reason.');
     const now = this.nowIso();
     this.db.disputes.push({
@@ -1164,7 +1213,14 @@ export class LocalEngine {
   cancelBooking(uid: ID, bookingId: ID, reason: string) {
     const b = this.booking(bookingId);
     const role = this.party(uid, b);
-    if (b.status !== 'confirmed' && b.status !== 'completion_requested') fail(b.status === 'disputed' ? 'This booking is under dispute and can’t be cancelled.' : 'This booking can’t be cancelled.');
+    if (b.status !== 'confirmed')
+      fail(
+        b.status === 'disputed'
+          ? 'This booking is under dispute and can’t be cancelled.'
+          : b.status === 'in_progress' || b.status === 'completion_requested'
+            ? 'The job has already started. If it can’t be finished, raise a dispute so a partial payment can be agreed.'
+            : 'This booking can’t be cancelled.',
+      );
     if (reason.trim().length < 3) fail('Please give a short reason.');
     const payout = this.db.payouts.find((p) => p.bookingId === b.id)!;
     if (payout.status !== 'pending') fail('Payment has already been released.');
@@ -1192,13 +1248,17 @@ export class LocalEngine {
     this.changed();
   }
 
-  submitReview(uid: ID, bookingId: ID, rating: number, body: string | null) {
+  submitReview(uid: ID, bookingId: ID, rating: number, body: string | null, tags: string[] = []) {
     const b = this.booking(bookingId);
     const role = this.party(uid, b);
     if (b.status !== 'completed') fail('You can review once the job is complete.');
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) fail('Please choose a rating from 1 to 5 stars.');
     if (b.reviewsClosedAt || (b.reviewDeadline && Date.parse(b.reviewDeadline) <= this.clock().getTime())) fail('The review window for this job has closed.');
     if (this.db.reviews.some((r) => r.bookingId === b.id && r.reviewerId === uid)) fail('You have already reviewed this job.', 'duplicate');
+    const reviewRole = role === 'customer' ? 'customer_to_worker' : 'worker_to_customer';
+    const cleanTags = [...new Set(tags ?? [])];
+    if (cleanTags.length > MAX_REVIEW_TAGS) fail(`Choose up to ${MAX_REVIEW_TAGS} tags.`);
+    if (cleanTags.some((t) => !tagAllowed(reviewRole, rating, t))) fail('One of the tags doesn’t match your rating. Please check your choices.');
     const now = this.nowIso();
     const j = this.job(b.jobId);
     this.db.reviews.push({
@@ -1209,9 +1269,12 @@ export class LocalEngine {
       role: role === 'customer' ? 'customer_to_worker' : 'worker_to_customer',
       rating,
       body: body?.trim().slice(0, 1000) || null,
+      tags: cleanTags,
       jobTitle: j.title,
       createdAt: now,
       publishedAt: null,
+      removedAt: null,
+      amendedAt: null,
     });
     const both = this.db.reviews.filter((r) => r.bookingId === b.id);
     if (both.length === 2) this.publishReviews(b);
@@ -1258,7 +1321,11 @@ export class LocalEngine {
   /** Anything unresolved keeps a chat in Active: an open dispute, or (Beta 2.0) an open safety report. */
   private convHasOpenIssue(c: LocalDB['conversations'][number]): boolean {
     const b = this.booking(c.bookingId);
-    return b.status === 'disputed' || this.db.disputes.some((d) => d.bookingId === b.id && d.status === 'open');
+    return (
+      b.status === 'disputed' ||
+      this.db.disputes.some((d) => d.bookingId === b.id && d.status === 'open') ||
+      this.db.reports.some((r) => r.kind === 'safety' && r.bookingId === b.id && r.status === 'open')
+    );
   }
 
   /**
@@ -1403,7 +1470,175 @@ export class LocalEngine {
     if (reason.trim().length < 3) fail('Please tell us briefly what is wrong.');
     if (this.db.reports.filter((r) => r.reporterId === uid && Date.parse(r.createdAt) > this.clock().getTime() - 3600000).length >= 10)
       fail('You have sent a lot of reports recently. Please try again later.', 'rate_limited');
-    this.db.reports.push({ id: uuid(), reporterId: uid, targetType, targetId, reason: reason.trim().slice(0, 500), createdAt: this.nowIso() });
+    this.db.reports.push({ id: uuid(), reporterId: uid, targetType, targetId, reason: reason.trim().slice(0, 500), createdAt: this.nowIso(), kind: 'general', bookingId: null, status: 'open', closedAt: null, closedNote: null });
+    this.changed();
+  }
+
+  /** A safety concern about a booking. Stays open (and keeps the chat in Active) until Odd Job closes it. */
+  reportSafety(uid: ID, bookingId: ID, input: { category: string; description: string }) {
+    const b = this.booking(bookingId);
+    this.party(uid, b);
+    if (!SAFETY_CATEGORIES.some((c) => c.id === input.category)) fail('Please choose what happened.');
+    if (this.db.reports.filter((r) => r.reporterId === uid && Date.parse(r.createdAt) > this.clock().getTime() - 3600000).length >= 10)
+      fail('You have sent a lot of reports recently. Please try again later.', 'rate_limited');
+    const other = b.customerId === uid ? b.workerId : b.customerId;
+    const id = uuid();
+    this.db.reports.push({
+      id,
+      reporterId: uid,
+      targetType: 'booking',
+      targetId: other,
+      reason: input.description.trim() ? `${input.category}: ${input.description.trim().slice(0, 1000)}` : input.category,
+      createdAt: this.nowIso(),
+      kind: 'safety',
+      bookingId: b.id,
+      status: 'open',
+      closedAt: null,
+      closedNote: null,
+    });
+    this.audit(uid, 'safety_report', 'booking', b.id, { category: input.category });
+    this.notify(uid, 'system', 'Safety report received', 'Thank you for telling us. Odd Job will review it. If you are in danger, call 112.', `/safety/${b.id}`);
+    this.changed();
+    return id;
+  }
+
+  // ───────────────────────────── Start job & sessions ─────────────────────────────
+  /** First person taps "Start job"; the other confirms. Repeated taps are harmless. */
+  requestStart(uid: ID, bookingId: ID) {
+    const b = this.booking(bookingId);
+    const role = this.party(uid, b);
+    if (b.status === 'in_progress') return; // already started: just reopen the job screen
+    if (b.status !== 'confirmed') fail('This job can’t be started now.');
+    if (b.startRequestedBy && b.startRequestedBy !== uid) return this.confirmStart(uid, bookingId);
+    if (b.startRequestedBy === uid) return; // no duplicate requests
+    b.startRequestedBy = uid;
+    b.startRequestedAt = this.nowIso();
+    const j = this.job(b.jobId);
+    const other = role === 'customer' ? b.workerId : b.customerId;
+    const conv = this.convForBooking(b.id);
+    if (conv) this.systemMessage(conv.id, `${this.profile(uid).name} is ready to start. Waiting for ${this.profile(other).name} to confirm.`);
+    this.notify(other, 'system', 'Ready to start?', `${this.profile(uid).name} is ready to start “${j.title}”. Confirm to begin.`, `/booking/${b.id}`);
+    this.changed();
+  }
+
+  confirmStart(uid: ID, bookingId: ID) {
+    const b = this.booking(bookingId);
+    this.party(uid, b);
+    if (b.status === 'in_progress') return;
+    if (b.status !== 'confirmed') fail('This job can’t be started now.');
+    if (!b.startRequestedBy) fail('Nobody has asked to start yet. Tap “Start job” to ask the other person.');
+    if (b.startRequestedBy === uid) fail('Waiting for the other person to confirm the start.');
+    const now = this.nowIso();
+    b.status = 'in_progress';
+    b.startedAt = now;
+    b.sessionStartedAt = now;
+    const j = this.job(b.jobId);
+    const conv = this.convForBooking(b.id);
+    if (conv) this.systemMessage(conv.id, `Job started. “${j.title}” is now in progress.`);
+    const other = b.customerId === uid ? b.workerId : b.customerId;
+    this.notify(other, 'system', 'Job started', `“${j.title}” is now in progress.`, `/active/${b.id}`);
+    this.audit(uid, 'job_started', 'booking', b.id);
+    this.changed();
+  }
+
+  /** Multi-day jobs: end today's session without completing the job. */
+  endSession(uid: ID, bookingId: ID) {
+    const b = this.booking(bookingId);
+    this.party(uid, b);
+    const j = this.job(b.jobId);
+    if (!j.endAt) fail('Only multi-day jobs have daily sessions.');
+    if (b.status !== 'in_progress' || !b.sessionStartedAt) fail('There is no session running.');
+    b.sessionStartedAt = null;
+    b.sessionsCompleted += 1;
+    const conv = this.convForBooking(b.id);
+    if (conv) this.systemMessage(conv.id, `Day ${b.sessionsCompleted} finished. The job continues — it isn’t complete yet.`);
+    this.changed();
+  }
+
+  resumeSession(uid: ID, bookingId: ID) {
+    const b = this.booking(bookingId);
+    this.party(uid, b);
+    if (b.status !== 'in_progress' || b.sessionStartedAt) fail('The job is already running.');
+    b.sessionStartedAt = this.nowIso();
+    const conv = this.convForBooking(b.id);
+    if (conv) this.systemMessage(conv.id, `Day ${b.sessionsCompleted + 1} started.`);
+    this.changed();
+  }
+
+  // ───────────────────────────── Review disputes ─────────────────────────────
+  disputeReview(uid: ID, reviewId: ID, input: { reason: string; explanation: string; evidenceUrl: string | null }) {
+    const r = this.db.reviews.find((x) => x.id === reviewId);
+    if (!r || r.revieweeId !== uid) fail('You can only dispute reviews about you.', 'forbidden');
+    if (!r!.publishedAt || r!.removedAt) fail('This review isn’t published.');
+    if (this.db.reviewDisputes.some((d) => d.reviewId === reviewId)) fail('You have already disputed this review.', 'duplicate');
+    if (!REVIEW_DISPUTE_REASONS.some((x) => x.id === input.reason)) fail('Please choose a reason.');
+    if (input.explanation.trim().length < 20) fail('Please explain the problem in a little more detail (at least 20 characters).');
+    const now = this.nowIso();
+    this.db.reviewDisputes.push({
+      id: uuid(),
+      reviewId: r!.id,
+      raisedBy: uid,
+      reason: input.reason as ReviewDispute['reason'],
+      explanation: input.explanation.trim().slice(0, 1000),
+      evidenceUrl: input.evidenceUrl,
+      status: 'submitted',
+      outcome: null,
+      adminNote: null,
+      simulated: false,
+      createdAt: now,
+      updatedAt: now,
+      originalBody: r!.body,
+    });
+    this.audit(uid, 'review_disputed', 'review', r!.id, { reason: input.reason });
+    this.changed();
+  }
+
+  /** Admin (or, for demo-written reviews, the beta simulator) decides. Reviews are hidden, never deleted. */
+  private decideReviewDispute(actor: ID | null, disputeId: ID, action: 'start' | 'keep' | 'amend' | 'remove', note: string, amendedBody: string | null, simulated: boolean) {
+    const d = this.db.reviewDisputes.find((x) => x.id === disputeId);
+    if (!d) fail('Review dispute not found.', 'not_found');
+    if (d!.status === 'resolved' || d!.status === 'rejected') fail('This review dispute has already been decided.');
+    const r = this.db.reviews.find((x) => x.id === d!.reviewId)!;
+    const now = this.nowIso();
+    if (action === 'start') {
+      if (d!.status !== 'submitted') fail('This review dispute is already under review.');
+      d!.status = 'under_review';
+    } else {
+      if (note.trim().length < 3) fail('Please add a short note explaining the decision.');
+      if (action === 'amend') {
+        const nb = amendedBody?.trim() ?? '';
+        if (nb.length < 3) fail('Please enter the amended review text.');
+        r.body = nb.slice(0, 1000);
+        r.amendedAt = now;
+      }
+      if (action === 'remove') r.removedAt = now;
+      d!.status = action === 'keep' ? 'rejected' : 'resolved';
+      d!.outcome = action === 'keep' ? 'kept' : action === 'amend' ? 'amended' : 'removed';
+      d!.adminNote = note.trim().slice(0, 500);
+      const msg = action === 'keep' ? 'The review stays as it is.' : action === 'amend' ? 'The review text was amended.' : 'The review was removed from your profile.';
+      this.notify(d!.raisedBy, 'review_published', 'Review dispute decided', `${msg}${simulated ? ' (Simulated beta decision.)' : ''}`, r.bookingId ? `/booking/${r.bookingId}` : null);
+    }
+    d!.simulated = d!.simulated || simulated;
+    d!.updatedAt = now;
+    this.audit(actor, 'review_dispute_' + action, 'review_dispute', d!.id, { simulated });
+  }
+
+  adminReviewDispute(uid: ID, disputeId: ID, action: 'start' | 'keep' | 'amend' | 'remove', note: string, amendedBody: string | null) {
+    this.requireAdmin(uid);
+    this.decideReviewDispute(uid, disputeId, action, note, amendedBody, false);
+    this.changed();
+  }
+
+  adminCloseReport(uid: ID, reportId: ID, note: string) {
+    this.requireAdmin(uid);
+    const r = this.db.reports.find((x) => x.id === reportId);
+    if (!r) fail('Report not found.', 'not_found');
+    if (r!.status === 'closed') fail('This report is already closed.');
+    if (note.trim().length < 3) fail('Please add a short note.');
+    r!.status = 'closed';
+    r!.closedAt = this.nowIso();
+    r!.closedNote = note.trim().slice(0, 500);
+    this.audit(uid, 'report_closed', 'report', r!.id);
     this.changed();
   }
   blockUser(uid: ID, other: ID) {
@@ -1594,6 +1829,9 @@ export class LocalEngine {
           demoUserId,
           conversationId: conv?.id ?? null,
           createdAt: b.createdAt,
+          startRequestedBy: b.startRequestedBy,
+          startRequestedAt: b.startRequestedAt,
+          startedAt: b.startedAt,
           completionRequestedAt: b.completionRequestedAt,
           completedAt: b.completedAt,
           demoReviewed: this.db.reviews.some((r) => r.bookingId === b.id && r.reviewerId === demoUserId),
@@ -1603,7 +1841,10 @@ export class LocalEngine {
           lastMessageSenderId: lastMsg?.senderId ?? null,
         };
       });
-    return { now: this.nowIso(), myOpenJobs, applications, bookings, demoJobsSeeded: !!me.demoSeededAt };
+    const reviewDisputes = this.db.reviewDisputes
+      .filter((d) => d.raisedBy === uid && isDemoUser(this.db.reviews.find((r) => r.id === d.reviewId)?.reviewerId ?? ''))
+      .map((d) => ({ id: d.id, reviewerId: this.db.reviews.find((r) => r.id === d.reviewId)!.reviewerId, status: d.status, reason: d.reason, createdAt: d.createdAt, updatedAt: d.updatedAt }));
+    return { now: this.nowIso(), myOpenJobs, applications, bookings, demoJobsSeeded: !!me.demoSeededAt, reviewDisputes };
   }
 
   /** Lets a demo user act — but only within the caller's own interactions. */
@@ -1666,9 +1907,31 @@ export class LocalEngine {
         return null;
       case 'review':
         bookingInvolvingCaller(action.bookingId);
-        this.submitReview(actorId, action.bookingId, action.rating, action.body);
+        this.submitReview(actorId, action.bookingId, action.rating, action.body, action.tags ?? []);
         return null;
+      case 'request_start':
+        bookingInvolvingCaller(action.bookingId);
+        this.requestStart(actorId, action.bookingId);
+        return null;
+      case 'confirm_start':
+        bookingInvolvingCaller(action.bookingId);
+        this.confirmStart(actorId, action.bookingId);
+        return null;
+      case 'progress_review_dispute': {
+        // Simulated admin decision — only for the caller's dispute about a review written by this demo person.
+        const d = this.db.reviewDisputes.find((x) => x.id === action.disputeId);
+        const r = d ? this.db.reviews.find((x) => x.id === d.reviewId) : undefined;
+        if (!d || !r || d.raisedBy !== uid || r.reviewerId !== actorId) fail('Not allowed.', 'forbidden');
+        if (d!.status === 'submitted') this.decideReviewDispute(null, d!.id, 'start', '', null, true);
+        else {
+          const serious = ['offensive', 'harassment', 'private'].includes(d!.reason);
+          this.decideReviewDispute(null, d!.id, serious ? 'remove' : 'keep', serious ? 'Simulated decision: the review breaks the review guidelines and was removed.' : 'Simulated decision: the review reflects the reviewer’s experience and follows the guidelines.', null, true);
+        }
+        this.changed();
+        return null;
+      }
     }
+    return null;
   }
 
   /** Removes the caller's demo data only. Interactions between real testers are untouched. */
@@ -1691,7 +1954,10 @@ export class LocalEngine {
     this.db.messages = this.db.messages.filter((m) => !convIds.has(m.conversationId));
     this.db.conversations = this.db.conversations.filter((c) => !convIds.has(c.id));
     this.db.conversationStates = this.db.conversationStates.filter((x) => !convIds.has(x.conversationId));
+    const goneReviews = new Set(this.db.reviews.filter((r) => r.bookingId && demoBookingIds.has(r.bookingId)).map((r) => r.id));
+    this.db.reviewDisputes = this.db.reviewDisputes.filter((d) => !goneReviews.has(d.reviewId));
     this.db.reviews = this.db.reviews.filter((r) => !r.bookingId || !demoBookingIds.has(r.bookingId));
+    this.db.reports = this.db.reports.filter((r) => !r.bookingId || !demoBookingIds.has(r.bookingId));
     this.db.disputes = this.db.disputes.filter((d) => !demoBookingIds.has(d.bookingId));
     this.db.payouts = this.db.payouts.filter((p) => !demoBookingIds.has(p.bookingId));
     this.db.payments = this.db.payments.filter((p) => !demoAppIds.has(p.applicationId));
@@ -1728,7 +1994,11 @@ export class LocalEngine {
         const b = this.booking(d.bookingId);
         return { ...d, jobTitle: jobTitle(b.jobId), raisedByName: name(d.raisedBy), amountCents: b.amountCents };
       }),
-      reports: this.db.reports.map((r) => ({ id: r.id, reporterName: name(r.reporterId), targetType: r.targetType, targetId: r.targetId, reason: r.reason, createdAt: r.createdAt })),
+      reports: this.db.reports.map((r) => ({ id: r.id, reporterName: name(r.reporterId), targetType: r.targetType, targetId: r.targetId, reason: r.reason, createdAt: r.createdAt, kind: r.kind, bookingId: r.bookingId, status: r.status })),
+      reviewDisputes: this.db.reviewDisputes.map((d) => {
+        const r = this.db.reviews.find((x) => x.id === d.reviewId)!;
+        return { ...this.disputeView(d)!, reviewRating: r.rating, reviewBody: r.body, reviewTags: [...r.tags], reviewerName: name(r.reviewerId), raisedByName: name(d.raisedBy), jobTitle: r.jobTitle, reviewRemoved: !!r.removedAt };
+      }),
       demoCounts: {
         demoJobs: this.db.jobs.filter((j) => j.isDemo).length,
         demoApplications: this.db.applications.filter((a) => this.profile(a.workerId).isDemo).length,

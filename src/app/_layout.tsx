@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafetyWatcher } from '../components/SafetyWatcher';
 import { FeedbackProvider } from '../components/ui/Feedback';
 import { Loading } from '../components/ui/States';
 import { AppProvider, useApp } from '../state/AppProvider';
@@ -30,13 +31,16 @@ function AuthGate() {
     );
   }
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: 'slide_from_right' }}>
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
-      <Stack.Screen name="post-job" options={{ animation: 'slide_from_bottom' }} />
-      <Stack.Screen name="checkout/[id]" options={{ animation: 'slide_from_bottom' }} />
-      <Stack.Screen name="done" options={{ animation: 'fade', gestureEnabled: false }} />
-    </Stack>
+    <>
+      {session ? <SafetyWatcher /> : null}
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: 'slide_from_right' }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
+        <Stack.Screen name="post-job" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="checkout/[id]" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="done" options={{ animation: 'fade', gestureEnabled: false }} />
+      </Stack>
+    </>
   );
 }
 

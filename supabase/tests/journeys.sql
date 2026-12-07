@@ -123,6 +123,16 @@ select t.fails($$select public.request_completion(t.get('booking1'), null, null,
 -- ── Completion request, 48h countdown, auto release
 select t.as_user('b0000000-0000-4000-8000-00000000000b');
 select t.fails($$select public.complete_job(t.get('booking1'))$$, 'only the customer', 'worker cannot mark complete');
+select t.fails($$select public.request_completion(t.get('booking1'), 'All done', null, null, null)$$, 'start the job first', 'completion needs the job to be started');
+select public.request_start(t.get('booking1'));
+select public.request_start(t.get('booking1'));
+select t.ok(public.get_booking(t.get('booking1'))->>'startRequestedBy' = 'b0000000-0000-4000-8000-00000000000b', 'worker asks to start (asking twice is harmless)');
+select t.fails($$select public.confirm_start(t.get('booking1'))$$, 'waiting for the other person', 'cannot confirm your own start request');
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select public.confirm_start(t.get('booking1'));
+select t.ok(public.get_booking(t.get('booking1'))->>'status' = 'in_progress' and public.get_booking(t.get('booking1'))->>'startedAt' is not null, 'customer confirms: job in progress with a start time');
+select t.fails($$select public.cancel_booking(t.get('booking1'), 'changed my mind')$$, 'already started', 'a started job cannot be cancelled');
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
 select public.request_completion(t.get('booking1'), 'All done, photos attached.', null, null, null);
 select t.ok(public.get_booking(t.get('booking1'))->>'status' = 'completion_requested', 'completion requested');
 select t.ok((public.get_booking(t.get('booking1'))->>'autoReleaseAt')::timestamptz between now() + interval '47 hours' and now() + interval '49 hours', '48-hour release timestamp set on the server');
@@ -241,6 +251,10 @@ select t.set('capp', t.get('demoapp')::text);  -- applied above, before the refr
 select t.set('cbook', public.demo_act('d0000000-0000-4000-8000-000000000005', jsonb_build_object('type','select_and_pay','applicationId',t.get('capp')))::text);
 select t.ok(public.get_booking(t.get('cbook'))->>'status' = 'confirmed', 'demo customer can book the tester');
 select t.ok(jsonb_array_length(public.demo_state()->'bookings') = 1, 'demo state lists the demo booking');
+select public.request_start(t.get('cbook'));
+select t.ok((public.demo_state()->'bookings'->0->>'startRequestedAt') is not null, 'demo state shows the start request');
+select public.demo_act('d0000000-0000-4000-8000-000000000005', jsonb_build_object('type','confirm_start','bookingId',t.get('cbook')));
+select t.ok(public.get_booking(t.get('cbook'))->>'status' = 'in_progress', 'demo customer confirms the start');
 select public.demo_reset();
 select t.ok(jsonb_array_length(public.list_applicants(t.get('cjob'))) = 0, 'reset removes demo applicants');
 select t.ok(jsonb_array_length(public.demo_state()->'bookings') = 0, 'reset removes demo bookings');
@@ -315,6 +329,79 @@ select t.ok(not (public.get_conversation(t.get('conv1'))->'conversation'->>'arch
 select t.as_user('c0000000-0000-4000-8000-00000000000c');
 select t.fails($$select public.archive_conversation(t.get('conv1'))$$, 'not found', 'outsiders cannot archive someone else''s chat');
 select t.ok((select count(*) from public.conversation_user_state) = 0, 'archive state is not readable directly');
+
+
+-- ══ Beta 2.0 — phase 3: start job, review tags and disputes, safety reports ══
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.set('sjob', public.publish_draft(public.save_draft(jsonb_build_object(
+  'title', 'Assemble a wardrobe', 'categoryId', 'assembly', 'description', 'Flat-pack wardrobe, all parts and tools provided.',
+  'mode', 'in_person', 'locality', 'Mosta', 'address', '6, Demo Road, Mosta', 'scheduleType', 'flexible',
+  'durationMinutes', 120, 'priceCents', 4000, 'pricing', 'fixed', 'step', 5)))::text);
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.set('sapp', public.apply_to_job(t.get('sjob'), null, null, 1)::text);
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.set('sbook', public.confirm_payment((public.start_checkout(t.get('sapp'), 'ks')->>'id')::uuid, 'succeed')->>'bookingId');
+select t.fails($$select public.confirm_start(t.get('sbook'))$$, 'nobody has asked', 'cannot confirm a start nobody asked for');
+select public.request_start(t.get('sbook'));
+select t.as_user('c0000000-0000-4000-8000-00000000000c');
+select t.fails($$select public.request_start(t.get('sbook'))$$, 'access', 'outsiders cannot start a job');
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select public.request_start(t.get('sbook'));
+select t.ok(public.get_booking(t.get('sbook'))->>'status' = 'in_progress', 'the other person tapping Start confirms the start');
+select t.fails($$select public.end_session(t.get('sbook'))$$, 'multi-day', 'single-day jobs have no daily sessions');
+select t.ok(exists (select 1 from jsonb_array_elements(public.list_working()) x where x->'booking'->>'status' = 'in_progress'), 'My jobs shows the job in progress');
+
+-- Safety report (kept private to the reporter and the founder)
+select t.fails($$select public.report_safety(t.get('sbook'), 'nonsense', '')$$, 'choose what happened', 'safety report needs a category');
+select public.report_safety(t.get('sbook'), 'unsafe_conditions', 'Loose floor tiles near the stairs.');
+select t.ok(jsonb_array_length(public.get_booking(t.get('sbook'))->'mySafetyReports') = 1
+  and public.get_booking(t.get('sbook'))->'mySafetyReports'->0->>'category' = 'unsafe_conditions', 'reporter sees their safety report');
+select t.ok((select (x->>'hasOpenIssue')::boolean from jsonb_array_elements(public.list_conversations()) x where x->>'bookingId' = t.get('sbook')::text), 'open safety report keeps the chat in Active');
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.ok(jsonb_array_length(public.get_booking(t.get('sbook'))->'mySafetyReports') = 0, 'the other person does not see the report');
+select t.set('srep', (select x->>'id' from jsonb_array_elements(public.admin_overview()->'reports') x where x->>'kind' = 'safety' and x->>'status' = 'open' limit 1));
+select public.admin_close_report(t.get('srep'), 'Spoke to both people.');
+select t.ok((select x->>'status' from jsonb_array_elements(public.admin_overview()->'reports') x where x->>'id' = t.get('srep')::text) = 'closed', 'admin closes the report');
+
+-- Completion and reviews with tags
+select public.complete_job(t.get('sbook'));
+select t.fails($$select public.submit_review(t.get('sbook'), 5, null, array['late'])$$, 'doesn’t match your rating', 'negative tags not allowed with five stars');
+select t.fails($$select public.submit_review(t.get('sbook'), 5, null, array['clear_instructions'])$$, 'doesn’t match', 'customer tags cannot describe a worker');
+select t.fails($$select public.submit_review(t.get('sbook'), 4, null, array['on_time','on_time'])$$, 'only once', 'no duplicate tags');
+select public.submit_review(t.get('sbook'), 5, null, array['on_time', 'would_hire_again']);
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select public.submit_review(t.get('sbook'), 2, 'Kept adding extra jobs on the day.', array['unreasonable_requests']);
+select t.ok(public.get_booking(t.get('sbook'))->'review'->'theirReview'->'tags' = '["on_time", "would_hire_again"]'::jsonb, 'tags published with the review');
+select t.ok(public.get_profile_details('b0000000-0000-4000-8000-00000000000b')->'highlights' = '[]'::jsonb, 'no highlights without enough reviews');
+select t.ok(jsonb_array_length(public.get_profile_details('d0000000-0000-4000-8000-000000000001')->'highlights') >= 1, 'demo people with several tagged reviews show highlights');
+
+-- Review disputes: Anna disputes Ben's 2-star review of her
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.set('rev', public.get_booking(t.get('sbook'))->'review'->'theirReview'->>'id');
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.fails($$select public.dispute_review(t.get('rev'), 'false', 'Disputing a review I wrote myself.', null)$$, 'reviews about you', 'only the person reviewed can dispute');
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.fails($$select public.dispute_review(t.get('rev'), 'false', 'Too short', null)$$, 'at least 20', 'explanation required');
+select t.fails($$select public.dispute_review(t.get('rev'), 'false', 'Evidence from someone else''s folder.', 'private-media/b0000000-0000-4000-8000-00000000000b/x.pdf')$$, 'attach the evidence again', 'evidence must be the disputer''s own upload');
+select public.dispute_review(t.get('rev'), 'false', 'There were no extra jobs; the chat shows the agreed list.', null);
+select t.ok(public.get_booking(t.get('sbook'))->'review'->'theirReviewDispute'->>'status' = 'submitted', 'dispute submitted');
+select t.fails($$select public.dispute_review(t.get('rev'), 'other', 'Trying a second time with another reason.', null)$$, 'already disputed', 'no duplicate disputes');
+select t.set('rd', public.get_booking(t.get('sbook'))->'review'->'theirReviewDispute'->>'id');
+select public.admin_review_dispute(t.get('rd'), 'start', '', null);
+select t.ok(public.get_booking(t.get('sbook'))->'review'->'theirReviewDispute'->>'status' = 'under_review', 'admin marks it under review');
+select t.ok((public.get_profile_details('a0000000-0000-4000-8000-00000000000a')->'stats'->'customerRating'->>'count')::int >= 1, 'the review counts while under review');
+select public.admin_review_dispute(t.get('rd'), 'remove', 'Not supported by the messages.', null);
+select t.ok(public.get_booking(t.get('sbook'))->'review'->>'theirReview' is null
+  and public.get_booking(t.get('sbook'))->'review'->'theirReviewDispute'->>'outcome' = 'removed', 'admin removes the review; the outcome is recorded');
+select t.ok(not exists (select 1 from jsonb_array_elements(public.get_profile_details('a0000000-0000-4000-8000-00000000000a')->'reviews') x where x->>'id' = t.get('rev')::text), 'a removed review no longer appears on the profile');
+select t.fails($$select public.admin_review_dispute(t.get('rd'), 'keep', 'Changed my mind.', null)$$, 'already been decided', 'a decided dispute cannot be reopened');
+select t.ok(exists (select 1 from jsonb_array_elements(public.admin_overview()->'reviewDisputes') x where x->>'id' = t.get('rd')::text and (x->>'reviewRemoved')::boolean), 'admin keeps a record of the dispute');
+reset role;
+select t.ok((select count(*) from public.reviews where id = (select v::uuid from t.vars where k = 'rev')) = 1, 'removed reviews are hidden, never deleted');
+set role authenticated;
+select t.as_user('c0000000-0000-4000-8000-00000000000c');
+select t.fails($$select public.admin_review_dispute(t.get('rd'), 'keep', 'x', null)$$, 'founder', 'only the admin decides review disputes');
+select t.ok((select count(*) from public.review_disputes) = 0, 'review disputes are not readable directly');
 
 -- ── Blocking and account deletion
 select t.as_user('b0000000-0000-4000-8000-00000000000b');

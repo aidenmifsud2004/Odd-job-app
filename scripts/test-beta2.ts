@@ -181,6 +181,108 @@ async function main() {
   e.archiveConversation(A, convR.id);
   ok(e.listConversations(A).find((c) => c.id === convR.id)!.archived, 'once resolved (refunded and cancelled), the chat can be archived');
 
+  // ── Phase 3: start job, on-job sessions
+  const jStart = e.publishDraft(A, e.saveDraft(A, draft({ title: 'Clean the balcony', categoryId: 'gardening' })));
+  const bS = book(A, B, jStart, 'k-start');
+  throws(() => e.requestCompletion(B, bS, null, null), 'a booked job must be started before completion is requested', /Start the job first/);
+  throws(() => e.confirmStart(A, bS), 'nobody can confirm a start that was never requested', /Nobody has asked/);
+  e.requestStart(B, bS);
+  e.requestStart(B, bS);
+  ok(e.getBooking(A, bS).startRequestedBy === B && e.getBooking(A, bS).status === 'confirmed', 'one person asks to start; asking twice changes nothing');
+  throws(() => e.confirmStart(B, bS), 'the person who asked cannot confirm their own start', /Waiting for the other person/);
+  throws(() => e.requestStart(C, bS), 'outsiders cannot start a job');
+  e.confirmStart(A, bS);
+  const started = e.getBooking(B, bS);
+  ok(started.status === 'in_progress' && started.startedAt !== null, 'both confirm: the job is in progress with a recorded start time');
+  e.requestStart(A, bS);
+  ok(e.getBooking(A, bS).startedAt === started.startedAt, 'starting again just reopens the job (no duplicate start)');
+  throws(() => e.cancelBooking(A, bS, 'changed mind'), 'a started job cannot be cancelled, only disputed', /already started/);
+  throws(() => e.endSession(B, bS), 'single-day jobs have no daily sessions', /multi-day/);
+  ok(e.listHiring(A).find((h) => h.job.id === jStart)?.booking?.status === 'in_progress', 'My jobs shows the job as in progress');
+
+  // A job where the customer asks to start and the worker confirms ("ready to begin")
+  const jStart2 = e.publishDraft(A, e.saveDraft(A, draft({ title: 'Write a product description', categoryId: 'other', mode: 'remote', locality: null, address: null })));
+  const bS2 = book(A, B, jStart2, 'k-start2');
+  e.requestStart(A, bS2);
+  e.requestStart(B, bS2);
+  ok(e.getBooking(A, bS2).status === 'in_progress', 'the second person tapping Start confirms the start');
+
+  // Multi-day sessions
+  const msStart = new Date('2026-12-21T08:00:00Z').getTime();
+  const jMulti = e.publishDraft(
+    A,
+    e.saveDraft(A, draft({ title: 'Paint three rooms', categoryId: 'other', scheduleType: 'scheduled', scheduledAt: iso(msStart), endAt: iso(msStart + 2 * DAY * 1000), dailyMinutes: 360, durationMinutes: 1080 })),
+  );
+  const bM = book(A, B, jMulti, 'k-multi');
+  e.requestStart(B, bM);
+  e.confirmStart(A, bM);
+  e.endSession(B, bM);
+  const afterDay1 = e.getBooking(A, bM);
+  ok(afterDay1.status === 'in_progress' && afterDay1.sessionsCompleted === 1 && afterDay1.sessionStartedAt === null, 'ending a day keeps the job in progress');
+  throws(() => e.endSession(B, bM), 'you can’t end a day twice', /no session/);
+  e.resumeSession(A, bM);
+  ok(e.getBooking(B, bM).sessionStartedAt !== null, 'the next day can be started');
+  e.requestCompletion(B, bM, 'All rooms done', null);
+  ok(e.getBooking(A, bM).status === 'completion_requested', 'the final completion is requested once the work is done');
+
+  // ── Phase 3: review tags
+  e.completeJob(A, bS);
+  throws(() => e.submitReview(A, bS, 5, null, ['late']), 'negative tags are not offered with five stars', /doesn’t match your rating/);
+  throws(() => e.submitReview(A, bS, 1, null, ['on_time']), 'positive tags are not offered with one star', /doesn’t match your rating/);
+  throws(() => e.submitReview(A, bS, 5, null, ['clear_instructions']), 'customer tags can’t be used to review a worker');
+  throws(() => e.submitReview(A, bS, 5, null, ['on_time', 'great_communication', 'excellent_quality', 'friendly', 'efficient', 'well_prepared', 'would_hire_again']), 'at most six tags');
+  e.submitReview(A, bS, 5, null, ['on_time', 'would_hire_again']);
+  e.submitReview(B, bS, 2, 'Kept changing what was needed.', ['unclear_instructions', 'unreasonable_requests']);
+  const rv = e.getBooking(A, bS).review;
+  ok(rv.myReview?.tags.join() === 'on_time,would_hire_again' && rv.theirReview?.tags.length === 2, 'tags are saved and shown with the published reviews (comment optional)');
+
+  // Highlights need enough reviews
+  ok(e.getProfileDetails(C, B).highlights.length === 0, 'no highlights until there are enough reviews');
+  for (const [k, t] of [['h1', 'Fix a shelf'], ['h2', 'Hang curtains']] as const) {
+    const j = e.publishDraft(A, e.saveDraft(A, draft({ title: t, categoryId: 'other' })));
+    const bk = book(A, B, j, k);
+    e.requestStart(B, bk);
+    e.confirmStart(A, bk);
+    e.completeJob(A, bk);
+    e.submitReview(A, bk, 5, null, ['on_time']);
+    e.submitReview(B, bk, 5, null, []);
+  }
+  const hl = e.getProfileDetails(C, B).highlights;
+  ok(hl.some((h) => h.role === 'customer_to_worker' && h.tag === 'on_time' && h.count === 3), 'recurring positive feedback shows on the profile');
+  ok(!hl.some((h) => h.tag === 'would_hire_again'), 'a tag mentioned only once is not highlighted');
+
+  // ── Phase 3: review disputes
+  const negative = e.getBooking(A, bS).review.theirReview!;
+  throws(() => e.disputeReview(B, negative.id, { reason: 'false', explanation: 'This is not right at all.', evidenceUrl: null }), 'only the person reviewed can dispute', /reviews about you/);
+  throws(() => e.disputeReview(A, negative.id, { reason: 'nonsense', explanation: 'This is not right at all.', evidenceUrl: null }), 'a valid reason is needed');
+  throws(() => e.disputeReview(A, negative.id, { reason: 'false', explanation: 'Too short', evidenceUrl: null }), 'an explanation is needed', /at least 20/);
+  e.disputeReview(A, negative.id, { reason: 'offensive', explanation: 'The review is rude and the instructions were written down.', evidenceUrl: null });
+  ok(e.getBooking(A, bS).review.theirReviewDispute?.status === 'submitted', 'the dispute is recorded as Submitted');
+  throws(() => e.disputeReview(A, negative.id, { reason: 'false', explanation: 'Trying again with another reason.', evidenceUrl: null }), 'no duplicate disputes', /already disputed/);
+  throws(() => e.adminReviewDispute(B, e.getBooking(A, bS).review.theirReviewDispute!.id, 'remove', 'x', null), 'only the admin decides review disputes');
+  const rdId = e.getBooking(A, bS).review.theirReviewDispute!.id;
+  e.adminReviewDispute(A, rdId, 'start', '', null);
+  ok(e.getBooking(A, bS).review.theirReviewDispute?.status === 'under_review', 'admin marks it Under review');
+  e.adminReviewDispute(A, rdId, 'amend', 'Removed the rude wording.', 'The job needs changed a few times.');
+  const amended = e.getBooking(A, bS).review;
+  ok(amended.theirReviewDispute?.status === 'resolved' && amended.theirReviewDispute.outcome === 'amended' && amended.theirReview?.amended && amended.theirReview.body === 'The job needs changed a few times.', 'admin can amend the review; it is marked as edited');
+  ok(e.getProfileDetails(C, A).stats.customerRating.count >= 1, 'an amended review still counts (the rating is unchanged)');
+  ok(e.adminOverview(A).reviewDisputes.some((d) => d.id === rdId && d.outcome === 'amended'), 'the admin keeps a record of review disputes');
+
+  // ── Phase 3: safety reports
+  const jSafe = e.publishDraft(A, e.saveDraft(A, draft({ title: 'Move a sofa', categoryId: 'moving' })));
+  const bSafe = book(A, B, jSafe, 'k-safe');
+  throws(() => e.reportSafety(C, bSafe, { category: 'felt_unsafe', description: '' }), 'only people in the booking can report a safety concern');
+  e.reportSafety(B, bSafe, { category: 'threatening', description: 'Shouted at me on arrival.' });
+  ok(e.getBooking(B, bSafe).mySafetyReports.length === 1 && e.getBooking(B, bSafe).mySafetyReports[0].category === 'threatening', 'the reporter sees their safety report');
+  ok(e.getBooking(A, bSafe).mySafetyReports.length === 0, 'the other person doesn’t see who reported');
+  const safetyReport = e.adminOverview(A).reports.find((r) => r.kind === 'safety' && r.bookingId === bSafe)!;
+  ok(safetyReport && safetyReport.status === 'open', 'the admin sees open safety reports');
+  const convSafe = e.listConversations(B).find((c) => c.bookingId === bSafe)!;
+  ok(convSafe.hasOpenIssue, 'an open safety report keeps the chat in Active');
+  e.adminCloseReport(A, safetyReport.id, 'Spoke to both people.');
+  ok(e.adminOverview(A).reports.find((r) => r.id === safetyReport.id)!.status === 'closed', 'the admin can close a report');
+
   // ── Help centre content
   ok(FAQ.length === 7 && FAQ.every((c) => c.items.length >= 3), 'help centre has all seven categories with questions');
   ok(['start', 'posting', 'applying', 'payments', 'ratings', 'safety', 'beta'].every((id) => FAQ.some((c) => c.id === id)), 'help centre categories match the spec');

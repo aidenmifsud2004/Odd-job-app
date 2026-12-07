@@ -66,9 +66,13 @@ export type DemoAction =
   | { type: 'decline_application'; applicationId: ID }
   | { type: 'select_and_pay'; applicationId: ID }
   | { type: 'send_message'; conversationId: ID; body: string }
+  | { type: 'request_start'; bookingId: ID }
+  | { type: 'confirm_start'; bookingId: ID }
   | { type: 'request_completion'; bookingId: ID; note: string | null }
   | { type: 'complete'; bookingId: ID }
-  | { type: 'review'; bookingId: ID; rating: number; body: string | null };
+  | { type: 'review'; bookingId: ID; rating: number; body: string | null; tags?: string[] }
+  /** Beta: a simulated admin decision on the tester's dispute about a review written by a demo person. */
+  | { type: 'progress_review_dispute'; disputeId: ID };
 
 export interface DemoJobSeed {
   title: string;
@@ -153,7 +157,15 @@ export interface Backend {
   requestCompletion(bookingId: ID, note: string | null, attachment: AttachmentInput | null): Promise<void>;
   raiseDispute(bookingId: ID, input: { reason: string; description: string | null; attachment: AttachmentInput | null }): Promise<void>;
   cancelBooking(bookingId: ID, reason: string): Promise<void>;
-  submitReview(bookingId: ID, rating: number, body: string | null): Promise<void>;
+  submitReview(bookingId: ID, rating: number, body: string | null, tags: string[]): Promise<void>;
+  /** "Start job": the first person asks, the other confirms; then the job is In progress. */
+  requestStart(bookingId: ID): Promise<void>;
+  confirmStart(bookingId: ID): Promise<void>;
+  /** Multi-day jobs: end today's session without completing the job, and resume later. */
+  endSession(bookingId: ID): Promise<void>;
+  resumeSession(bookingId: ID): Promise<void>;
+  /** Dispute a published review you received. One dispute per review. */
+  disputeReview(reviewId: ID, input: { reason: string; explanation: string; evidence: AttachmentInput | null }): Promise<void>;
 
   // Messaging
   listConversations(): Promise<Conversation[]>;
@@ -174,6 +186,8 @@ export interface Backend {
   // Safety
   report(targetType: 'user' | 'job' | 'message', targetId: ID, reason: string): Promise<void>;
   blockUser(userId: ID): Promise<void>;
+  /** Report a safety concern linked to a booking (keeps its chat in Active until closed). */
+  reportSafety(bookingId: ID, input: { category: string; description: string }): Promise<void>;
 
   // Background processing (timers: 48h auto-release, 7-day reviews)
   tick(): Promise<void>;
@@ -196,6 +210,9 @@ export interface Backend {
   adminSetJobDisabled(jobId: ID, disabled: boolean): Promise<void>;
   adminUpdateSettings(patch: Partial<PlatformSettings>): Promise<void>;
   adminSetCategory(category: Category): Promise<void>;
+  /** start = mark Under review; keep (dispute rejected), amend (new text) or remove the review. */
+  adminReviewDispute(disputeId: ID, action: 'start' | 'keep' | 'amend' | 'remove', note: string, amendedBody: string | null): Promise<void>;
+  adminCloseReport(reportId: ID, note: string): Promise<void>;
 
   /** Subscribe to changes that affect the current user (realtime or polling). */
   subscribe(cb: () => void): () => void;
@@ -248,6 +265,9 @@ export interface DemoState {
     demoUserId: ID;
     conversationId: ID | null;
     createdAt: string;
+    startRequestedBy: ID | null;
+    startRequestedAt: string | null;
+    startedAt: string | null;
     completionRequestedAt: string | null;
     completedAt: string | null;
     demoReviewed: boolean;
@@ -256,4 +276,6 @@ export interface DemoState {
     lastMessageAt: string | null;
     lastMessageSenderId: ID | null;
   }[];
+  /** The caller's disputes about reviews written by demo people (decided by the simulator). */
+  reviewDisputes: { id: ID; reviewerId: ID; status: string; reason: string; createdAt: string; updatedAt: string }[];
 }

@@ -206,6 +206,7 @@ export class SupabaseBackend implements Backend {
   async getBooking(id: ID) {
     const b = await this.rpc<BookingDetails>('get_booking', { p_id: id });
     if (b.dispute?.attachmentUrl) b.dispute.attachmentUrl = await this.sign(b.dispute.attachmentUrl);
+    if (b.review.theirReviewDispute?.evidenceUrl) b.review.theirReviewDispute.evidenceUrl = await this.sign(b.review.theirReviewDispute.evidenceUrl);
     return b;
   }
   async completeJob(id: ID) { await this.rpc('complete_job', { p_id: id }); }
@@ -218,7 +219,15 @@ export class SupabaseBackend implements Backend {
     await this.rpc('raise_dispute', { p_id: id, p_reason: i.reason, p_description: i.description, p_att_url: url });
   }
   async cancelBooking(id: ID, reason: string) { await this.rpc('cancel_booking', { p_id: id, p_reason: reason }); }
-  async submitReview(id: ID, rating: number, body: string | null) { await this.rpc('submit_review', { p_id: id, p_rating: rating, p_body: body }); }
+  async submitReview(id: ID, rating: number, body: string | null, tags: string[]) { await this.rpc('submit_review', { p_id: id, p_rating: rating, p_body: body, p_tags: tags }); }
+  async requestStart(id: ID) { await this.rpc('request_start', { p_id: id }); }
+  async confirmStart(id: ID) { await this.rpc('confirm_start', { p_id: id }); }
+  async endSession(id: ID) { await this.rpc('end_session', { p_id: id }); }
+  async resumeSession(id: ID) { await this.rpc('resume_session', { p_id: id }); }
+  async disputeReview(id: ID, i: { reason: string; explanation: string; evidence: AttachmentInput | null }) {
+    const url = i.evidence ? await this.uploadFile(i.evidence, 'disputes') : null;
+    await this.rpc('dispute_review', { p_review: id, p_reason: i.reason, p_explanation: i.explanation, p_evidence_url: url });
+  }
 
   // ───────────── Messaging ─────────────
   listConversations() { return this.rpc<Conversation[]>('list_conversations'); }
@@ -244,6 +253,7 @@ export class SupabaseBackend implements Backend {
   // ───────────── Safety ─────────────
   async report(t: 'user' | 'job' | 'message', id: ID, reason: string) { await this.rpc('report', { p_type: t, p_target: id, p_reason: reason }); }
   async blockUser(id: ID) { await this.rpc('block_user', { p_user: id }); }
+  async reportSafety(id: ID, i: { category: string; description: string }) { await this.rpc('report_safety', { p_booking: id, p_category: i.category, p_description: i.description }); }
 
   async tick() {
     if (!this.userId) return;
@@ -272,6 +282,10 @@ export class SupabaseBackend implements Backend {
   async adminSetJobDisabled(id: ID, disabled: boolean) { await this.rpc('admin_set_job_disabled', { p_job: id, p_disabled: disabled }); }
   async adminUpdateSettings(p: Partial<PlatformSettings>) { await this.rpc('admin_update_settings', { p }); }
   async adminSetCategory(c: Category) { await this.rpc('admin_set_category', { p: c }); }
+  async adminReviewDispute(id: ID, action: 'start' | 'keep' | 'amend' | 'remove', note: string, amendedBody: string | null) {
+    await this.rpc('admin_review_dispute', { p_id: id, p_action: action, p_note: note, p_amended_body: amendedBody });
+  }
+  async adminCloseReport(id: ID, note: string) { await this.rpc('admin_close_report', { p_id: id, p_note: note }); }
 
   // ───────────── Live updates ─────────────
   subscribe(cb: () => void) {
