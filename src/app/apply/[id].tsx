@@ -2,9 +2,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, Card, ErrorState, Header, Icon, Input, KeyValue, Loading, Notice, Screen, Text, useFeedback } from '../../components/ui';
-import { duration, euro } from '../../domain/format';
+import { euro } from '../../domain/format';
+import { jobDurationLong } from '../../domain/duration';
+import { scheduleText } from '../../domain/schedule';
 import { parseEuroInput, validateJobAmount } from '../../domain/pricing';
 import { backend } from '../../services/backend';
+import { conflictMessage } from '../../services/conflicts';
 import { friendlyError } from '../../services/backend/errors';
 import { useApp } from '../../state/AppProvider';
 import { useLoad } from '../../state/useLoad';
@@ -39,6 +42,11 @@ export default function ApplyScreen() {
       msg = message.trim();
     }
     setBusy(true);
+    const clash = await conflictMessage(job);
+    if (clash && !(await fb.confirm({ title: 'Scheduling overlap', message: clash, confirmLabel: 'Apply anyway' }))) {
+      setBusy(false);
+      return;
+    }
     try {
       await backend.applyToJob({ jobId: job.id, amountCents: cents, message: msg, termsVersion: job.termsVersion });
       fb.toast(cents ? 'Offer sent' : 'Application sent');
@@ -67,9 +75,10 @@ export default function ApplyScreen() {
     >
       <Card style={{ gap: spacing.xs }}>
         <Text variant="subheading">{job.title}</Text>
-        <KeyValue label="Advertised payment" value={euro(job.priceCents)} strong />
+        <KeyValue label={job.endAt ? 'Advertised total (whole job)' : 'Advertised payment'} value={euro(job.priceCents)} strong />
         <KeyValue label="Pricing" value={negotiable ? 'Negotiable' : 'Fixed price'} muted />
-        <KeyValue label="Estimated duration" value={duration(job.durationMinutes)} muted />
+        <KeyValue label="Estimated duration" value={jobDurationLong(job)} muted />
+        {job.endAt ? <KeyValue label="Dates" value={scheduleText(job)} muted /> : null}
       </Card>
 
       {negotiable ? (

@@ -10,16 +10,16 @@ import { Text } from './Text';
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-export function DateTimeSelector({ value, onChange, days = 45, timeRequired = true }: { value: string | null; onChange: (iso: string) => void; days?: number; timeRequired?: boolean }) {
+export function DateTimeSelector({ value, onChange, days = 45, timeRequired = true, fromDate }: { value: string | null; onChange: (iso: string) => void; days?: number; timeRequired?: boolean; /** First day offered (defaults to today). */ fromDate?: string | null }) {
   const now = new Date();
   const selected = value ? new Date(value) : null;
   const dates = useMemo(() => {
     const out: Date[] = [];
-    const start = new Date();
+    const start = fromDate ? new Date(fromDate) : new Date();
     start.setHours(0, 0, 0, 0);
     for (let i = 0; i < days; i++) out.push(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
     return out;
-  }, [days]);
+  }, [days, fromDate]);
   const times = useMemo(() => {
     const out: { h: number; m: number }[] = [];
     for (let h = 7; h <= 21; h++) for (const m of [0, 30]) out.push({ h, m });

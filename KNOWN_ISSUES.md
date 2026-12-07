@@ -2,6 +2,12 @@
 
 Last updated: 6 December 2026 (job pictures, Explore refresh and confirmation screen). This list is honest about what has and hasn't been checked.
 
+## Beta 2.0 progress (in development)
+
+- Phase 1 (themes, text sizes, accessibility review, simpler Explore) — done and tested.
+- Phase 2 (calendar, chat archive, help centre, multi-day jobs and new durations, applicant sorting and filters) — done and tested: `npm run test:engine` (116 + 49 checks), `npm run test:db` (119 checks), and a browser walkthrough at phone size in local demo mode. Supabase projects set up before Beta 2.0 need migration `20261207000005`.
+- Phases 3–4 — in progress.
+
 ## What was actually tested
 
 | Check | Result |

@@ -48,6 +48,9 @@ export interface JobEditPatch {
   priceCents?: number;
   pricing?: 'fixed' | 'negotiable';
   durationMinutes?: number;
+  endAt?: string | null;
+  dailyMinutes?: number | null;
+  scheduleNotes?: string | null;
   scheduleType?: 'asap' | 'scheduled' | 'flexible';
   scheduledAt?: string | null;
   deadline?: string | null;
@@ -157,6 +160,10 @@ export interface Backend {
   getConversation(conversationId: ID): Promise<{ conversation: Conversation; messages: Message[] }>;
   sendMessage(conversationId: ID, input: { body: string | null; attachment: AttachmentInput | null }): Promise<void>;
   markConversationRead(conversationId: ID): Promise<void>;
+  /** Archive a chat for the caller only. Messages are never deleted. */
+  archiveConversation(conversationId: ID): Promise<void>;
+  /** Move an archived chat back to Active for the caller. */
+  restoreConversation(conversationId: ID): Promise<void>;
 
   // Notifications
   listNotifications(): Promise<AppNotification[]>;

@@ -38,7 +38,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "test:engine": "tsx scripts/test-local-engine.ts",
+    "test:engine": "tsx scripts/test-local-engine.ts && tsx scripts/test-beta2.ts",
     "test:db": "bash scripts/test-db.sh",
     "gen:seed": "tsx scripts/gen-seed.ts",
     "build:web": "expo export --platform web && node scripts/finalize-web.mjs",

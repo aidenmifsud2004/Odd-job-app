@@ -29,7 +29,10 @@ export default function MyJobs() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
       <View style={styles.head}>
-        <Text variant="title">My jobs</Text>
+        <View style={styles.titleRow}>
+          <Text variant="title" style={{ flexShrink: 1 }}>My jobs</Text>
+          <Button title="Calendar" icon="calendar-outline" variant="secondary" size="sm" onPress={() => router.push('/calendar')} testID="open-calendar" />
+        </View>
         <SegmentedControl options={[{ value: 'hiring', label: 'Hiring' }, { value: 'working', label: 'Working' }]} value={tab} onChange={setTab} />
       </View>
       {tab === 'hiring' ? <Hiring /> : <Working />}
@@ -148,6 +151,7 @@ function StatusFooter({ label, tone, detail }: { label: string; tone: Parameters
 }
 
 const styles = StyleSheet.create({
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, flexWrap: 'wrap' },
   head: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md, gap: spacing.md },
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl * 2, gap: spacing.xl },
   draft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },

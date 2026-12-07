@@ -57,6 +57,28 @@ export default function Chat() {
     }
   };
 
+  const archive = async () => {
+    const ok = await fb.confirm({ title: 'Archive this chat?', message: 'It moves to Archived in your Inbox. Nothing is deleted, and the other person’s Inbox is not affected. You can restore it at any time.', confirmLabel: 'Archive' });
+    if (!ok) return;
+    try {
+      await backend.archiveConversation(id);
+      fb.toast('Chat archived', { icon: 'archive-outline' });
+      reload();
+    } catch (e) {
+      fb.toast(friendlyError(e), { tone: 'error' });
+    }
+  };
+
+  const restore = async () => {
+    try {
+      await backend.restoreConversation(id);
+      fb.toast('Moved back to Active', { icon: 'arrow-undo-outline' });
+      reload();
+    } catch (e) {
+      fb.toast(friendlyError(e), { tone: 'error' });
+    }
+  };
+
   if (loading && !data) return <SafeAreaView style={styles.root}><Header title="Messages" /><Loading /></SafeAreaView>;
   if (error || !data) return <SafeAreaView style={styles.root}><Header title="Messages" /><ErrorState message={error ?? 'Not found'} onRetry={reload} /></SafeAreaView>;
   const c = data.conversation;
@@ -66,8 +88,22 @@ export default function Chat() {
       <Header
         title={c.other.name}
         subtitle={c.jobTitle}
-        right={<IconButton icon="document-text-outline" label="View booking" onPress={() => router.push(`/booking/${c.bookingId}`)} />}
+        right={
+          <View style={{ flexDirection: 'row' }}>
+            {c.canArchive && !c.archived ? <IconButton icon="archive-outline" label="Archive chat" onPress={archive} /> : null}
+            <IconButton icon="document-text-outline" label="View booking" onPress={() => router.push(`/booking/${c.bookingId}`)} />
+          </View>
+        }
       />
+      {c.archived ? (
+        <View style={styles.archived}>
+          <Icon name="archive-outline" size={16} color={colors.textSecondary} />
+          <Text variant="caption" style={{ flex: 1 }}>Archived for you. Messages are kept.</Text>
+          <Pressable onPress={restore} accessibilityRole="button" testID="chat-restore" style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Text variant="bodyStrong" color={colors.primaryDark}>Restore</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <FlatList
           ref={listRef}
@@ -169,5 +205,6 @@ const styles = StyleSheet.create({
   input: { flex: 1, minHeight: 42, maxHeight: 120, backgroundColor: colors.field, borderRadius: 21, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: spacing.lg, paddingTop: 11, paddingBottom: 11, fontSize: fs(16), color: colors.text, outlineStyle: 'none' } as object,
   send: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   pending: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.background, borderRadius: radius.md, paddingLeft: spacing.sm },
+  archived: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', paddingHorizontal: spacing.lg, backgroundColor: colors.mutedSoft, borderBottomWidth: 1, borderBottomColor: colors.border },
   locked: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'center', padding: spacing.lg, borderTopWidth: 1, borderTopColor: colors.border },
 });

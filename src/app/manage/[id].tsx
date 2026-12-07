@@ -1,10 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { ApplicantCard } from '../../components/ApplicantCard';
-import { Badge, Button, Card, EmptyState, ErrorState, Header, Loading, Notice, Screen, Section, Text, useFeedback } from '../../components/ui';
+import { Badge, Button, Card, Chip, EmptyState, ErrorState, Header, Loading, Notice, Screen, Section, Text, useFeedback } from '../../components/ui';
+import { APPLICANT_FILTERS, APPLICANT_SORTS, filterApplicants, sortApplicants, type ApplicantFilter, type ApplicantSort } from '../../domain/applicants';
 import { categoryName } from '../../domain/categories';
-import { duration, euro } from '../../domain/format';
+import { euro } from '../../domain/format';
+import { jobDurationText } from '../../domain/duration';
 import { scheduleText } from '../../domain/schedule';
 import { JOB_STATUS_LABEL } from '../../domain/status';
 import { backend } from '../../services/backend';
@@ -18,6 +20,8 @@ export default function ManageJob() {
   const { categories, settings } = useApp();
   const fb = useFeedback();
   const [showClosed, setShowClosed] = useState(false);
+  const [sort, setSort] = useState<ApplicantSort>('default');
+  const [filter, setFilter] = useState<ApplicantFilter>('all');
   const [busy, setBusy] = useState(false);
   const { data, loading, error, reload, refreshing, refresh } = useLoad(async () => {
     const job = await backend.getJob(id);
@@ -28,7 +32,8 @@ export default function ManageJob() {
   if (loading && !data) return <Screen header={<Header title="Your job" />}><Loading /></Screen>;
   if (error || !data) return <Screen header={<Header title="Your job" />}><ErrorState message={error ?? 'Not found'} onRetry={reload} /></Screen>;
   const { job, applicants } = data;
-  const active = applicants.filter((a) => a.status === 'pending' || a.status === 'countered');
+  const allActive = applicants.filter((a) => a.status === 'pending' || a.status === 'countered');
+  const active = sortApplicants(filterApplicants(allActive, filter), sort);
   const selected = applicants.filter((a) => a.status === 'selected');
   const closed = applicants.filter((a) => !['pending', 'countered', 'selected'].includes(a.status));
   const st = JOB_STATUS_LABEL[job.status];
@@ -65,7 +70,7 @@ export default function ManageJob() {
         </View>
         <Text variant="heading">{job.title}</Text>
         <Text variant="price">{`${euro(job.priceCents)} · ${job.pricing === 'fixed' ? 'Fixed price' : 'Negotiable'}`}</Text>
-        <Text variant="caption">{`${duration(job.durationMinutes)} · ${job.mode === 'remote' ? 'Remote' : job.locality} · ${scheduleText(job)}`}</Text>
+        <Text variant="caption">{`${jobDurationText(job)} · ${job.mode === 'remote' ? 'Remote' : job.locality} · ${scheduleText(job)}`}</Text>
         <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm, flexWrap: 'wrap' }}>
           <Button title="View listing" size="sm" variant="secondary" icon="eye-outline" onPress={() => router.push(`/job/${job.id}`)} />
           {job.status === 'open' ? <Button title="Edit" size="sm" variant="secondary" icon="create-outline" onPress={() => router.push(`/edit-job/${job.id}`)} /> : null}
@@ -80,13 +85,29 @@ export default function ManageJob() {
         </Notice>
       ) : null}
 
-      <Section title={`Applications${active.length ? ` · ${active.length}` : ''}`}>
+      <Section title={`Applications${allActive.length ? ` · ${allActive.length}` : ''}`}>
         {job.status === 'open' ? (
-          <Text variant="caption">Take your time. Applicants are shown in the order they applied — tap anyone to see their full profile and offer. Booking fee: {settings.bookingFeeBps / 100}% (min {euro(settings.minBookingFeeCents)}).</Text>
+          <Text variant="caption">Take your time — tap anyone to see their full profile and offer. Everyone starts somewhere: “New” means no reviews yet, not a low rating. Booking fee: {settings.bookingFeeBps / 100}% (min {euro(settings.minBookingFeeCents)}).</Text>
+        ) : null}
+        {allActive.length > 1 ? (
+          <View style={{ gap: spacing.sm }}>
+            <Text variant="label">Sort</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+              {APPLICANT_SORTS.map((o) => <Chip key={o.id} label={o.label} selected={sort === o.id} onPress={() => setSort(o.id)} testID={`applicant-sort-${o.id}`} />)}
+            </ScrollView>
+            <Text variant="label">Show</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+              {APPLICANT_FILTERS.map((o) => <Chip key={o.id} label={o.label} icon={o.id === 'new' ? 'sparkles-outline' : o.id === 'all' ? undefined : 'star-outline'} selected={filter === o.id} onPress={() => setFilter(o.id)} testID={`applicant-filter-${o.id}`} />)}
+            </ScrollView>
+            {filter !== 'all' ? <Text variant="caption">{`Showing ${active.length} of ${allActive.length} active applicants.`}</Text> : null}
+          </View>
         ) : null}
         {selected.map((a) => <ApplicantCard key={a.id} a={a} jobPriceCents={job.priceCents} onPress={() => router.push(`/application/${a.id}`)} />)}
         {active.map((a) => <ApplicantCard key={a.id} a={a} jobPriceCents={job.priceCents} onPress={() => router.push(`/application/${a.id}`)} />)}
-        {!active.length && !selected.length ? (
+        {allActive.length > 0 && !active.length ? (
+          <EmptyState icon="filter-outline" title="No one matches this filter" body="Try a lower rating, or show all applicants." action={<Button title="Show all" variant="secondary" size="sm" onPress={() => setFilter('all')} />} />
+        ) : null}
+        {!allActive.length && !selected.length ? (
           job.status === 'open' ? (
             <EmptyState icon="hourglass-outline" title="No applications yet" body="You’ll be notified as soon as someone applies. Demo applicants usually arrive within a few seconds." />
           ) : (

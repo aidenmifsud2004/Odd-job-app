@@ -7,6 +7,7 @@ import { dateTime, euro } from '../../domain/format';
 import { parseEuroInput, priceBreakdown, validateJobAmount } from '../../domain/pricing';
 import { APPLICATION_STATUS_LABEL } from '../../domain/status';
 import { backend } from '../../services/backend';
+import { conflictMessage } from '../../services/conflicts';
 import { friendlyError } from '../../services/backend/errors';
 import { useApp } from '../../state/AppProvider';
 import { useLoad } from '../../state/useLoad';
@@ -85,7 +86,11 @@ export default function ApplicationScreen() {
   } else if (canWorkerRespond) {
     footer = (
       <>
-        <Button title={`Accept ${euro(a.amountCents)}`} size="lg" full loading={busy} onPress={() => run(() => backend.acceptCounteroffer(a.id), 'Counteroffer accepted')} testID="accept-counter" />
+        <Button title={`Accept ${euro(a.amountCents)}`} size="lg" full loading={busy} onPress={async () => {
+            const clash = await conflictMessage(a.job);
+            if (clash && !(await fb.confirm({ title: 'Scheduling overlap', message: clash, confirmLabel: 'Accept anyway' }))) return;
+            run(() => backend.acceptCounteroffer(a.id), 'Counteroffer accepted');
+          }} testID="accept-counter" />
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <Button title="Revise offer" variant="outline" onPress={() => setOfferOpen(true)} style={{ flex: 1 }} />
           <Button

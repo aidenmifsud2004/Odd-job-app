@@ -6,6 +6,7 @@ import { categoryName } from '../domain/categories';
 import { duration, euro } from '../domain/format';
 import { parseEuroInput, priceBreakdown, validateJobAmount } from '../domain/pricing';
 import { scheduleText } from '../domain/schedule';
+import { DURATION_KINDS, durationKindOf, jobDurationText, multiDayProblem, multiDayRange, workingDays, type DurationKind } from '../domain/duration';
 import type { JobDraftInput } from '../domain/types';
 import { backend } from '../services/backend';
 import { friendlyError } from '../services/backend/errors';
@@ -14,7 +15,8 @@ import { useApp } from '../state/AppProvider';
 import { colors, radius, spacing } from '../theme/tokens';
 
 const STEPS = ['Job details', 'Location', 'Scheduling', 'Payment', 'Review and publish'];
-const DURATION_PRESETS = [30, 60, 90, 120, 180, 240, 360, 480];
+const HOUR_PRESETS = [60, 120, 180, 240, 300, 360, 420, 480];
+const DAILY_PRESETS = [120, 240, 360, 480];
 
 const blank = (): JobDraftInput => ({
   title: '',
@@ -28,6 +30,9 @@ const blank = (): JobDraftInput => ({
   scheduledAt: null,
   deadline: null,
   durationMinutes: null,
+  endAt: null,
+  dailyMinutes: null,
+  scheduleNotes: null,
   priceCents: null,
   pricing: null,
   step: 1,
@@ -43,6 +48,7 @@ export default function PostJob() {
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [priceText, setPriceText] = useState('');
   const [customDur, setCustomDur] = useState({ h: '', m: '' });
+  const [durKind, setDurKind] = useState<DurationKind | null>(null);
   const [hasDeadline, setHasDeadline] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [drafts, setDrafts] = useState<{ id: string; title: string; step: number }[]>([]);
@@ -64,6 +70,9 @@ export default function PostJob() {
           setStep(loaded.step || 1);
           setPriceText(loaded.priceCents != null ? (loaded.priceCents / 100).toString() : '');
           setHasDeadline(!!loaded.deadline);
+          setDurKind(durationKindOf(loaded.durationMinutes, loaded.endAt));
+          if (loaded.durationMinutes && !loaded.endAt && ![15, 30, ...HOUR_PRESETS].includes(loaded.durationMinutes))
+            setCustomDur({ h: String(Math.floor(loaded.durationMinutes / 60) || ''), m: String(loaded.durationMinutes % 60 || '') });
         } catch (e) {
           fb.toast(friendlyError(e), { tone: 'error' });
         } finally {
@@ -113,6 +122,37 @@ export default function PostJob() {
     if (saveTimer.current) clearTimeout(saveTimer.current);
   }, []);
 
+  /** Multi-day total = days × minutes per day. */
+  const withTotal = (x: JobDraftInput): JobDraftInput => {
+    if (!x.endAt || !x.scheduledAt || !x.dailyMinutes) return x;
+    const days = workingDays(x.scheduledAt, x.endAt);
+    return days >= 2 ? { ...x, durationMinutes: days * x.dailyMinutes } : x;
+  };
+
+  const pickKind = (k: DurationKind) => {
+    setDurKind(k);
+    setCustomDur({ h: '', m: '' });
+    const single = { endAt: null, dailyMinutes: null };
+    if (k === 'under30') update({ ...single, durationMinutes: 15 });
+    else if (k === 'm30') update({ ...single, durationMinutes: 30 });
+    else if (k === 'hours') update({ ...single, durationMinutes: HOUR_PRESETS.includes(d.durationMinutes ?? 0) ? d.durationMinutes : null });
+    else if (k === 'over8' || k === 'custom') update({ ...single, durationMinutes: null });
+    else update({ scheduleType: 'scheduled', deadline: null, durationMinutes: null });
+  };
+
+  const setCustom = (c: { h: string; m: string }) => {
+    setCustomDur(c);
+    update({ durationMinutes: parseInt(c.h || '0', 10) * 60 + parseInt(c.m || '0', 10) || null });
+  };
+
+  const pickEndDay = (iso: string) => {
+    if (!d.scheduledAt) return;
+    const start = new Date(d.scheduledAt);
+    const end = new Date(iso);
+    end.setHours(start.getHours(), start.getMinutes(), 0, 0);
+    update(withTotal({ ...d, endAt: end.toISOString() }));
+  };
+
   const validate = (s: number): Record<string, string | null> => {
     const e: Record<string, string | null> = {};
     if (s === 1) {
@@ -134,8 +174,11 @@ export default function PostJob() {
         else if (Date.parse(d.scheduledAt) < Date.now()) e.schedule = 'Choose a time in the future.';
       }
       if (hasDeadline && (!d.deadline || Date.parse(d.deadline) < Date.now())) e.deadline = 'Choose a deadline in the future.';
-      if (!d.durationMinutes || d.durationMinutes < 15) e.duration = 'Add an estimated duration (at least 15 minutes).';
-      else if (d.durationMinutes > 7 * 24 * 60) e.duration = 'That duration is too long.';
+      if (d.endAt) {
+        const md = multiDayProblem(withTotal(d));
+        if (md) e.duration = md;
+      } else if (!d.durationMinutes || d.durationMinutes < 15) e.duration = 'Add an estimated duration (at least 15 minutes).';
+      else if (d.durationMinutes > 24 * 60) e.duration = 'For anything longer than a day, choose “Multiple days”.';
     }
     if (s === 4) {
       e.price = validateJobAmount(d.priceCents, settings);
@@ -317,35 +360,76 @@ export default function PostJob() {
         <View style={styles.stepBody}>
           <Text variant="title">When does it need doing?</Text>
           <View style={styles.wrap}>
-            <Chip label="ASAP" icon="flash-outline" selected={d.scheduleType === 'asap'} onPress={() => update({ scheduleType: 'asap', scheduledAt: null })} testID="schedule-asap" />
+            <Chip label="ASAP" icon="flash-outline" selected={d.scheduleType === 'asap'} onPress={() => { if (durKind === 'multi') setDurKind(null); update({ scheduleType: 'asap', scheduledAt: null, endAt: null, dailyMinutes: null, ...(durKind === 'multi' ? { durationMinutes: null } : {}) }); }} testID="schedule-asap" />
             <Chip label="Specific date and time" icon="calendar-outline" selected={d.scheduleType === 'scheduled'} onPress={() => update({ scheduleType: 'scheduled' })} testID="schedule-scheduled" />
-            <Chip label="Flexible" icon="leaf-outline" selected={d.scheduleType === 'flexible'} onPress={() => update({ scheduleType: 'flexible', scheduledAt: null })} testID="schedule-flexible" />
+            <Chip label="Flexible" icon="leaf-outline" selected={d.scheduleType === 'flexible'} onPress={() => { if (durKind === 'multi') setDurKind(null); update({ scheduleType: 'flexible', scheduledAt: null, endAt: null, dailyMinutes: null, ...(durKind === 'multi' ? { durationMinutes: null } : {}) }); }} testID="schedule-flexible" />
           </View>
-          {d.scheduleType === 'scheduled' ? <DateTimeSelector value={d.scheduledAt} onChange={(iso) => update({ scheduledAt: iso })} /> : null}
+          {d.scheduleType === 'scheduled' ? <DateTimeSelector value={d.scheduledAt} onChange={(iso) => update(withTotal({ ...d, scheduledAt: iso, endAt: d.endAt && workingDays(iso, d.endAt) < 2 ? null : d.endAt }))} /> : null}
           {errors.schedule ? <Text variant="caption" color={colors.danger}>{errors.schedule}</Text> : null}
-          {d.mode === 'remote' && d.scheduleType !== 'scheduled' ? (
+          {d.mode === 'remote' && d.scheduleType !== 'scheduled' && durKind !== 'multi' ? (
             <View style={{ gap: spacing.sm }}>
               <Chip label={hasDeadline ? 'Completion deadline: on' : 'Add a completion deadline'} icon="flag-outline" selected={hasDeadline} onPress={() => { setHasDeadline(!hasDeadline); if (hasDeadline) update({ deadline: null }); }} />
               {hasDeadline ? <DateTimeSelector value={d.deadline} onChange={(iso) => update({ deadline: iso })} /> : null}
               {errors.deadline ? <Text variant="caption" color={colors.danger}>{errors.deadline}</Text> : null}
             </View>
           ) : null}
-          <View>
+          <View style={{ gap: spacing.sm }}>
             <Text variant="subheading" style={{ marginTop: spacing.md }}>How long will it take?</Text>
-            <Text variant="caption" style={{ marginBottom: spacing.sm }}>A rough estimate helps people decide.</Text>
+            <Text variant="caption">A rough estimate helps people decide.</Text>
             <View style={styles.wrap}>
-              {DURATION_PRESETS.map((m) => (
-                <Chip key={m} label={duration(m)} selected={d.durationMinutes === m} onPress={() => { setCustomDur({ h: '', m: '' }); update({ durationMinutes: m }); }} testID={`duration-${m}`} />
+              {DURATION_KINDS.map((k) => (
+                <Chip key={k.id} label={k.label} icon={k.id === 'multi' ? 'calendar-number-outline' : undefined} selected={durKind === k.id} onPress={() => pickKind(k.id)} testID={`duration-kind-${k.id}`} />
               ))}
             </View>
-            <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md, alignItems: 'flex-end' }}>
-              <View style={{ flex: 1 }}>
-                <Input label="Or hours" keyboardType="number-pad" value={customDur.h} maxLength={3} onChangeText={(h) => { const c = { ...customDur, h: h.replace(/\D/g, '') }; setCustomDur(c); update({ durationMinutes: (parseInt(c.h || '0', 10) * 60 + parseInt(c.m || '0', 10)) || null }); }} placeholder="0" />
+            {durKind === 'hours' ? (
+              <View style={styles.wrap}>
+                {HOUR_PRESETS.map((m) => (
+                  <Chip key={m} label={duration(m)} selected={d.durationMinutes === m} onPress={() => update({ durationMinutes: m })} testID={`duration-${m}`} />
+                ))}
               </View>
-              <View style={{ flex: 1 }}>
-                <Input label="Minutes" keyboardType="number-pad" value={customDur.m} maxLength={2} onChangeText={(m) => { const c = { ...customDur, m: m.replace(/\D/g, '') }; setCustomDur(c); update({ durationMinutes: (parseInt(c.h || '0', 10) * 60 + parseInt(c.m || '0', 10)) || null }); }} placeholder="0" />
+            ) : null}
+            {durKind === 'over8' || durKind === 'custom' ? (
+              <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-end' }}>
+                <View style={{ flex: 1 }}>
+                  <Input label="Hours" keyboardType="number-pad" value={customDur.h} maxLength={2} onChangeText={(h) => setCustom({ ...customDur, h: h.replace(/\D/g, '') })} placeholder={durKind === 'over8' ? '10' : '0'} testID="duration-hours" />
+                </View>
+                {durKind === 'custom' ? (
+                  <View style={{ flex: 1 }}>
+                    <Input label="Minutes" keyboardType="number-pad" value={customDur.m} maxLength={2} onChangeText={(m) => setCustom({ ...customDur, m: m.replace(/\D/g, '') })} placeholder="0" testID="duration-minutes" />
+                  </View>
+                ) : null}
               </View>
-            </View>
+            ) : null}
+            {durKind === 'multi' ? (
+              <View style={{ gap: spacing.md }}>
+                <Notice icon="calendar-number-outline">
+                  {d.scheduledAt ? `Starts ${scheduleText({ scheduleType: 'scheduled', scheduledAt: d.scheduledAt, deadline: null, mode: d.mode ?? 'in_person' })}. Choose the last day below.` : 'Choose the first day and start time above (“Specific date and time”), then the last day below.'}
+                </Notice>
+                {d.scheduledAt ? (
+                  <View style={{ gap: spacing.sm }}>
+                    <Text variant="label">Last day</Text>
+                    <DateTimeSelector value={d.endAt} onChange={(iso) => pickEndDay(iso)} timeRequired={false} days={13} fromDate={new Date(Date.parse(d.scheduledAt) + 86400000).toISOString()} />
+                  </View>
+                ) : null}
+                <View style={{ gap: spacing.sm }}>
+                  <Text variant="label">Hours of work per day</Text>
+                  <View style={styles.wrap}>
+                    {DAILY_PRESETS.map((m) => (
+                      <Chip key={m} label={duration(m)} selected={d.dailyMinutes === m} onPress={() => update(withTotal({ ...d, dailyMinutes: m }))} testID={`daily-${m}`} />
+                    ))}
+                  </View>
+                </View>
+                <Input label="Scheduling requirements (optional)" value={d.scheduleNotes ?? ''} onChangeText={(t) => update({ scheduleNotes: t })} placeholder="e.g. Mornings only, 08:00–12:00" maxLength={200} testID="post-schedule-notes" />
+                {d.endAt && d.scheduledAt && d.dailyMinutes ? (
+                  <Card style={{ gap: 2 }}>
+                    <KeyValue label="Days" value={String(workingDays(d.scheduledAt, d.endAt))} />
+                    <KeyValue label="Per day" value={duration(d.dailyMinutes)} muted />
+                    <KeyValue label="Total estimated time" value={duration(workingDays(d.scheduledAt, d.endAt) * d.dailyMinutes)} strong />
+                    <Text variant="caption" style={{ marginTop: spacing.xs }}>Your payment (next step) is one total for the whole job, not a daily rate.</Text>
+                  </Card>
+                ) : null}
+              </View>
+            ) : null}
             {errors.duration ? <Text variant="caption" color={colors.danger} style={{ marginTop: 6 }}>{errors.duration}</Text> : null}
           </View>
         </View>
@@ -355,13 +439,13 @@ export default function PostJob() {
         <View style={styles.stepBody}>
           <Text variant="title">How much are you willing to pay?</Text>
           <Input
-            label="Job payment"
+            label={d.endAt ? 'Total payment for the whole job' : 'Job payment'}
             prefix="€"
             keyboardType="decimal-pad"
             value={priceText}
             onChangeText={(t) => { setPriceText(t); update({ priceCents: parseEuroInput(t) }); }}
             placeholder="40"
-            helper={`Minimum ${euro(settings.minJobCents, { compact: true })}. The worker receives the full amount.`}
+            helper={`Minimum ${euro(settings.minJobCents, { compact: true })}. The worker receives the full amount.${d.endAt ? ' This is one total for all the days, not a daily rate.' : ''}`}
             error={errors.price}
             testID="post-price"
           />
@@ -411,10 +495,12 @@ export default function PostJob() {
           </ReviewBlock>
           <ReviewBlock title="Scheduling" onEdit={() => goTo(3)}>
             <Text variant="body">{d.scheduleType ? scheduleText({ scheduleType: d.scheduleType, scheduledAt: d.scheduledAt, deadline: d.deadline, mode: d.mode ?? 'in_person' }) : '—'}</Text>
-            <Text variant="caption">{`Estimated duration: ${d.durationMinutes ? duration(d.durationMinutes) : '—'}`}</Text>
+            <Text variant="caption">{`Estimated duration: ${d.durationMinutes ? jobDurationText({ ...d, durationMinutes: d.durationMinutes }) : '—'}`}</Text>
+            {multiDayRange(d) ? <Text variant="caption">{`Multi-day: ${multiDayRange(d)}${d.dailyMinutes ? ` · ${duration(d.durationMinutes ?? 0)} in total` : ''}`}</Text> : null}
+            {d.scheduleNotes ? <Text variant="caption">{`Requirements: ${d.scheduleNotes}`}</Text> : null}
           </ReviewBlock>
           <ReviewBlock title="Payment" onEdit={() => goTo(4)}>
-            <KeyValue label="Job payment" value={d.priceCents ? euro(d.priceCents) : '—'} strong />
+            <KeyValue label={d.endAt ? 'Total payment for the whole job' : 'Job payment'} value={d.priceCents ? euro(d.priceCents) : '—'} strong />
             <KeyValue label="Pricing" value={d.pricing === 'fixed' ? 'Fixed price' : 'Negotiable'} muted />
             {fee ? <KeyValue label="Estimated booking fee" value={euro(fee.feeCents)} muted /> : null}
             {fee ? <KeyValue label="Estimated total you pay" value={euro(fee.totalCents)} strong /> : null}

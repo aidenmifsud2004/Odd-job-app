@@ -232,6 +232,8 @@ export class SupabaseBackend implements Backend {
     await this.rpc('send_message', { p_conv: id, p_body: i.body, p_att_url: url, p_att_name: i.attachment?.name ?? null, p_att_type: i.attachment?.kind ?? null });
   }
   async markConversationRead(id: ID) { await this.rpc('mark_conversation_read', { p_id: id }); }
+  async archiveConversation(id: ID) { await this.rpc('archive_conversation', { p_id: id }); }
+  async restoreConversation(id: ID) { await this.rpc('restore_conversation', { p_id: id }); }
 
   // ───────────── Notifications ─────────────
   listNotifications() { return this.rpc<AppNotification[]>('list_notifications'); }

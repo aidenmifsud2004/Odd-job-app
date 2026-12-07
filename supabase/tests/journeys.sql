@@ -261,6 +261,61 @@ insert into storage.objects (bucket_id, name) values ('private-media', 'b0000000
 select t.as_user('c0000000-0000-4000-8000-00000000000c');
 select t.ok((select count(*) from storage.objects where bucket_id = 'private-media') = 0, 'private files are hidden from other users');
 
+-- ══ Beta 2.0 — phase 2: multi-day jobs and chat archive ══
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.set('mdraft', public.save_draft(jsonb_build_object(
+  'title', 'Repaint a three-room flat', 'categoryId', 'other', 'description', 'Three rooms, paint and rollers provided, two coats.',
+  'mode', 'in_person', 'locality', 'Mosta', 'address', '4, Demo Road, Mosta', 'scheduleType', 'scheduled',
+  'scheduledAt', (date_trunc('day', now()) + interval '3 days 8 hours')::text, 'endAt', (date_trunc('day', now()) + interval '5 days 8 hours')::text,
+  'dailyMinutes', 360, 'durationMinutes', 5, 'scheduleNotes', '  Mornings only  ', 'priceCents', 45000, 'pricing', 'fixed', 'step', 5))::text);
+select t.ok((public.get_draft(t.get('mdraft'))->>'durationMinutes')::int = 1080, 'multi-day total computed on the server (3 days × 6 h)');
+select t.ok(public.get_draft(t.get('mdraft'))->>'scheduleNotes' = 'Mornings only', 'scheduling requirements saved');
+select t.set('mjob', public.publish_draft(t.get('mdraft'))::text);
+select t.ok((public.get_job(t.get('mjob'))->>'dailyMinutes')::int = 360 and public.get_job(t.get('mjob'))->>'endAt' is not null, 'multi-day job keeps end date and hours per day');
+select t.fails($$select public.publish_draft(public.save_draft(jsonb_build_object('title', 'Multi asap job', 'categoryId', 'other', 'description', 'Something that takes a few days.',
+  'mode', 'remote', 'scheduleType', 'asap', 'endAt', (now() + interval '3 days')::text, 'dailyMinutes', 240, 'durationMinutes', 720, 'priceCents', 2000, 'pricing', 'fixed', 'step', 5)))$$,
+  'start date', 'multi-day jobs need a start date');
+select t.fails($$select public.publish_draft(public.save_draft(jsonb_build_object('title', 'Very long job', 'categoryId', 'other', 'description', 'Something that takes many days.',
+  'mode', 'remote', 'scheduleType', 'scheduled', 'scheduledAt', (now() + interval '1 day')::text, 'endAt', (now() + interval '21 days')::text,
+  'dailyMinutes', 240, 'durationMinutes', 720, 'priceCents', 2000, 'pricing', 'fixed', 'step', 5)))$$,
+  '14 days', 'multi-day jobs limited to 14 days');
+select t.fails($$select public.publish_draft(public.save_draft(jsonb_build_object('title', 'Too many hours', 'categoryId', 'other', 'description', 'Something that takes a few days.',
+  'mode', 'remote', 'scheduleType', 'scheduled', 'scheduledAt', (now() + interval '1 day')::text, 'endAt', (now() + interval '3 days')::text,
+  'dailyMinutes', 900, 'durationMinutes', 2700, 'priceCents', 2000, 'pricing', 'fixed', 'step', 5)))$$,
+  '12 hours', 'hours per day limited');
+select public.delete_draft((x->>'id')::uuid) from jsonb_array_elements(public.list_drafts()) x;
+select public.edit_job(t.get('mjob'), jsonb_build_object('scheduleNotes', 'Afternoons only'));
+select t.ok((public.get_job(t.get('mjob'))->>'termsVersion')::int = 2, 'changing scheduling requirements is a material change');
+
+-- Archive: booking1 (Anna hired Ben) is completed.
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.set('conv1', public.get_booking(t.get('booking1'))->>'conversationId');
+select t.ok((public.get_conversation(t.get('conv1'))->'conversation'->>'canArchive')::boolean, 'completed chat can be archived');
+select public.archive_conversation(t.get('conv1'));
+select t.ok((public.get_conversation(t.get('conv1'))->'conversation'->>'archived')::boolean, 'worker archived the chat');
+select t.ok(jsonb_array_length(public.get_conversation(t.get('conv1'))->'messages') >= 3, 'archiving keeps every message');
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+select t.ok(not (public.get_conversation(t.get('conv1'))->'conversation'->>'archived')::boolean, 'archive is per person');
+select pg_sleep(0.01);
+select public.send_message(t.get('conv1'), 'Thanks again!', null, null, null);
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.ok(not (public.get_conversation(t.get('conv1'))->'conversation'->>'archived')::boolean, 'new message brings the chat back to Active');
+select public.archive_conversation(t.get('conv1'));
+select pg_sleep(0.01);
+select public.restore_conversation(t.get('conv1'));
+select t.ok(not (public.get_conversation(t.get('conv1'))->'conversation'->>'archived')::boolean, 'restore moves it back');
+select t.as_user('a0000000-0000-4000-8000-00000000000a');
+reset role;
+update public.bookings set completed_at = now() - interval '8 days' where id = (select v::uuid from t.vars where k = 'booking1');
+update public.messages set created_at = now() - interval '9 days' where conversation_id = (select v::uuid from t.vars where k = 'conv1');
+set role authenticated;
+select t.ok((public.get_conversation(t.get('conv1'))->'conversation'->>'archived')::boolean, 'completed chat auto-archives after 7 days');
+select t.as_user('b0000000-0000-4000-8000-00000000000b');
+select t.ok(not (public.get_conversation(t.get('conv1'))->'conversation'->>'archived')::boolean, 'a restored chat is not auto-archived again');
+select t.as_user('c0000000-0000-4000-8000-00000000000c');
+select t.fails($$select public.archive_conversation(t.get('conv1'))$$, 'not found', 'outsiders cannot archive someone else''s chat');
+select t.ok((select count(*) from public.conversation_user_state) = 0, 'archive state is not readable directly');
+
 -- ── Blocking and account deletion
 select t.as_user('b0000000-0000-4000-8000-00000000000b');
 select public.block_user('c0000000-0000-4000-8000-00000000000c');

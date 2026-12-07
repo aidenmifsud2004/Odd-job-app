@@ -6,6 +6,7 @@ import { Button, Card, ErrorState, Header, Icon, KeyValue, Loading, Notice, Scre
 import { euro } from '../../domain/format';
 import type { ApplicationDetails, Payment } from '../../domain/types';
 import { backend } from '../../services/backend';
+import { conflictMessage } from '../../services/conflicts';
 import { uuid } from '../../services/backend/local/engine';
 import { friendlyError } from '../../services/backend/errors';
 import { useApp } from '../../state/AppProvider';
@@ -41,6 +42,8 @@ export default function Checkout() {
 
   const pay = async () => {
     if (!payment || !app) return;
+    const clash = await conflictMessage(app.job);
+    if (clash && !(await fb.confirm({ title: 'Scheduling overlap', message: clash, confirmLabel: 'Continue' }))) return;
     const ok = await fb.confirm({
       title: `Confirm payment of ${euro(payment.totalCents)}?`,
       message: 'This is a simulated beta payment — no real money will be charged.',

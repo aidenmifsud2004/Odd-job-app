@@ -96,8 +96,10 @@ export default function Settings() {
               We only ask for your name, email and password. Phone, photo and locality are optional. Exact job addresses are shared only with the booked worker after payment. Location is used once, only when you ask to sort nearby jobs, and is never tracked or stored. Please use fictional addresses while testing.
             </Info>
             <Divider />
-            <Info open={open} onToggle={(k) => setOpen(open === k ? null : k)} k="help" title="Help and support" icon="help-buoy-outline">
-              Found a bug or have feedback? Send it to the person who invited you to the beta, with a screenshot if you can. For problems with a booking, raise a dispute from the booking screen.
+<ListRow icon="help-buoy-outline" title="Help centre" subtitle="Searchable answers about jobs, payments, reviews and safety" onPress={() => router.push('/help')} testID="open-help" />
+            <Divider />
+            <Info open={open} onToggle={(k) => setOpen(open === k ? null : k)} k="support" title="Feedback and support" icon="chatbox-ellipses-outline">
+              Found a bug or have feedback? Send it to the person who invited you to the beta, with a screenshot if you can. For problems with a booking, raise a dispute from the booking screen. For anything that affects your safety, use the Safety button on the booking.
             </Info>
           </Card>
         </Section>

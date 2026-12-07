@@ -24,6 +24,7 @@ export function ApplicantCard({ a, jobPriceCents, onPress }: { a: ApplicantListI
           </View>
           <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'center', flexWrap: 'wrap' }}>
             <RatingPill rating={a.worker.workerRating} />
+            <Text variant="caption">{a.worker.workerRating.count ? `${a.worker.workerRating.count} review${a.worker.workerRating.count === 1 ? '' : 's'}` : 'No reviews yet'}</Text>
             <Text variant="caption">{`${a.worker.completedJobs} job${a.worker.completedJobs === 1 ? '' : 's'} done`}</Text>
           </View>
         </View>

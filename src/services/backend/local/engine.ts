@@ -12,6 +12,7 @@ import { DEFAULT_CATEGORIES } from '../../../domain/categories';
 import { DEFAULT_SETTINGS, MAX_JOB_CENTS, bookingFeeCents } from '../../../domain/pricing';
 import { euro } from '../../../domain/format';
 import { LOCALITY_NAMES } from '../../../domain/localities';
+import { DAILY_MAX_MINUTES, DAILY_MIN_MINUTES, MULTI_DAY_MAX_DAYS, multiDayProblem, workingDays } from '../../../domain/duration';
 import type {
   AdminOverview,
   AppNotification,
@@ -68,6 +69,8 @@ export function hashPassword(email: string, password: string): string {
 
 const ACTIVE_APP = ['pending', 'countered'];
 const ACTIVE_BOOKING = ['confirmed', 'completion_requested', 'disputed'];
+/** Completed chats move to Archived automatically after this many days. */
+export const AUTO_ARCHIVE_DAYS = 7;
 const fail = (msg: string, code = 'rule'): never => {
   throw new AppError(msg, code);
 };
@@ -88,6 +91,7 @@ export function emptyDB(): LocalDB {
     bookings: [],
     payouts: [],
     conversations: [],
+    conversationStates: [],
     messages: [],
     reviews: [],
     notifications: [],
@@ -139,6 +143,14 @@ function seedDemoPeople(db: LocalDB, now: Date) {
         publishedAt: at,
       });
     }
+  }
+}
+
+/** A multi-day job's total is always days × minutes per day (computed here, never trusted from the screen). */
+function normaliseMultiDay(j: Pick<JobRow, 'endAt' | 'dailyMinutes' | 'scheduledAt' | 'durationMinutes'>) {
+  if (j.endAt && j.scheduledAt && j.dailyMinutes && !isNaN(Date.parse(j.endAt)) && !isNaN(Date.parse(j.scheduledAt))) {
+    const days = workingDays(j.scheduledAt, j.endAt);
+    if (days >= 2 && days <= MULTI_DAY_MAX_DAYS && j.dailyMinutes >= DAILY_MIN_MINUTES && j.dailyMinutes <= DAILY_MAX_MINUTES) j.durationMinutes = days * j.dailyMinutes;
   }
 }
 
@@ -314,6 +326,9 @@ export class LocalEngine {
       priceCents: j.priceCents ?? 0,
       pricing: j.pricing ?? 'fixed',
       durationMinutes: j.durationMinutes ?? 0,
+      endAt: j.endAt,
+      dailyMinutes: j.dailyMinutes,
+      scheduleNotes: j.scheduleNotes,
       mode: j.mode ?? 'in_person',
       locality: j.mode === 'remote' ? null : j.locality,
       scheduleType: j.scheduleType ?? 'flexible',
@@ -515,6 +530,9 @@ export class LocalEngine {
         scheduledAt: null,
         deadline: null,
         durationMinutes: null,
+        endAt: null,
+        dailyMinutes: null,
+        scheduleNotes: null,
         priceCents: null,
         pricing: null,
         status: 'draft',
@@ -541,6 +559,10 @@ export class LocalEngine {
     j.scheduledAt = d.scheduledAt;
     j.deadline = d.deadline;
     j.durationMinutes = d.durationMinutes;
+    j.endAt = d.endAt ?? null;
+    j.dailyMinutes = d.endAt ? d.dailyMinutes ?? null : null;
+    j.scheduleNotes = d.scheduleNotes?.trim().slice(0, 200) || null;
+    normaliseMultiDay(j);
     j.priceCents = d.priceCents;
     j.pricing = d.pricing;
     j.draftStep = Math.min(Math.max(d.step, 1), 5);
@@ -565,6 +587,9 @@ export class LocalEngine {
       scheduledAt: j.scheduledAt,
       deadline: j.deadline,
       durationMinutes: j.durationMinutes,
+      endAt: j.endAt,
+      dailyMinutes: j.dailyMinutes,
+      scheduleNotes: j.scheduleNotes,
       priceCents: j.priceCents,
       pricing: j.pricing,
       step: j.draftStep,
@@ -586,7 +611,7 @@ export class LocalEngine {
   }
 
   /** Validates a complete listing. Same rules as the Postgres `validate_job` function. */
-  validateListing(j: Pick<JobRow, 'title' | 'categoryId' | 'description' | 'mode' | 'locality' | 'address' | 'scheduleType' | 'scheduledAt' | 'deadline' | 'durationMinutes' | 'priceCents' | 'pricing'>) {
+  validateListing(j: Pick<JobRow, 'title' | 'categoryId' | 'description' | 'mode' | 'locality' | 'address' | 'scheduleType' | 'scheduledAt' | 'deadline' | 'durationMinutes' | 'priceCents' | 'pricing'> & Partial<Pick<JobRow, 'endAt' | 'dailyMinutes'>>) {
     if (!j.title || j.title.trim().length < 4) fail('Please give your job a short title (at least 4 characters).');
     const cat = this.db.categories.find((c) => c.id === j.categoryId);
     if (!cat || !cat.enabled) fail('Please choose a category.');
@@ -608,6 +633,8 @@ export class LocalEngine {
     }
     if (!j.durationMinutes || !Number.isInteger(j.durationMinutes) || j.durationMinutes < 15 || j.durationMinutes > 24 * 60 * 7)
       fail('Please enter an estimated duration of at least 15 minutes.');
+    const md = multiDayProblem({ scheduleType: j.scheduleType, scheduledAt: j.scheduledAt, endAt: j.endAt ?? null, dailyMinutes: j.dailyMinutes ?? null, durationMinutes: j.durationMinutes });
+    if (md) fail(md);
     if (j.pricing !== 'fixed' && j.pricing !== 'negotiable') fail('Please choose fixed price or negotiable.');
     if (j.priceCents == null || !Number.isInteger(j.priceCents) || j.priceCents < this.s.minJobCents)
       fail(`The minimum payment is ${euro(this.s.minJobCents, { compact: true })}.`);
@@ -645,9 +672,12 @@ export class LocalEngine {
       next.locality = null;
       next.address = null;
     }
+    if (!next.endAt) next.dailyMinutes = null;
+    next.scheduleNotes = next.scheduleNotes?.trim().slice(0, 200) || null;
+    normaliseMultiDay(next);
     this.validateListing(next);
-    const material: (keyof JobEditPatch)[] = ['priceCents', 'pricing', 'durationMinutes', 'scheduleType', 'scheduledAt', 'deadline', 'locality', 'address', 'description', 'categoryId', 'title'];
-    const changedMaterial = material.some((k) => patch[k] !== undefined && (patch[k] as unknown) !== (j as unknown as Record<string, unknown>)[k]);
+    const material: (keyof JobEditPatch)[] = ['priceCents', 'pricing', 'durationMinutes', 'endAt', 'dailyMinutes', 'scheduleNotes', 'scheduleType', 'scheduledAt', 'deadline', 'locality', 'address', 'description', 'categoryId', 'title'];
+    const changedMaterial = material.some((k) => (next as unknown as Record<string, unknown>)[k] !== (j as unknown as Record<string, unknown>)[k]);
     Object.assign(j, next, { updatedAt: this.nowIso() });
     if (changedMaterial) {
       j.termsVersion += 1;
@@ -1220,7 +1250,59 @@ export class LocalEngine {
       lastMessageAt: last?.createdAt ?? c.lastMessageAt,
       unreadCount: msgs.filter((m) => m.senderId && m.senderId !== uid && !m.readAt).length,
       locked: b.status === 'cancelled',
+      bookingStatus: b.status,
+      ...this.archiveState(uid, c),
     };
+  }
+
+  /** Anything unresolved keeps a chat in Active: an open dispute, or (Beta 2.0) an open safety report. */
+  private convHasOpenIssue(c: LocalDB['conversations'][number]): boolean {
+    const b = this.booking(c.bookingId);
+    return b.status === 'disputed' || this.db.disputes.some((d) => d.bookingId === b.id && d.status === 'open');
+  }
+
+  /**
+   * Per-person archive state. Archived when the person archived it by hand, or
+   * automatically 7 days after the job completed — unless they restored it, an
+   * issue is unresolved, the booking is still active, or the other person has
+   * written since it was archived.
+   */
+  private archiveState(uid: ID, c: LocalDB['conversations'][number]): { archived: boolean; canArchive: boolean; hasOpenIssue: boolean } {
+    const b = this.booking(c.bookingId);
+    const hasOpenIssue = this.convHasOpenIssue(c);
+    const finished = b.status === 'completed' || b.status === 'cancelled';
+    const canArchive = finished && !hasOpenIssue;
+    if (!canArchive) return { archived: false, canArchive, hasOpenIssue };
+    const st = this.db.conversationStates.find((x) => x.userId === uid && x.conversationId === c.id);
+    const lastFromOther = [...this.db.messages].reverse().find((m) => m.conversationId === c.id && m.senderId && m.senderId !== uid);
+    if (st?.archivedAt && (!st.restoredAt || st.archivedAt > st.restoredAt)) {
+      const archived = !lastFromOther || lastFromOther.createdAt <= st.archivedAt;
+      return { archived, canArchive, hasOpenIssue };
+    }
+    if (st?.restoredAt) return { archived: false, canArchive, hasOpenIssue };
+    const autoAt = b.status === 'completed' && b.completedAt ? Date.parse(b.completedAt) + AUTO_ARCHIVE_DAYS * 86400000 : null;
+    const archived = autoAt != null && autoAt <= this.clock().getTime() && (!lastFromOther || Date.parse(lastFromOther.createdAt) <= autoAt);
+    return { archived, canArchive, hasOpenIssue };
+  }
+
+  archiveConversation(uid: ID, convId: ID) {
+    const c = this.convAccess(uid, convId);
+    const st0 = this.archiveState(uid, c);
+    if (!st0.canArchive) fail(st0.hasOpenIssue ? 'Chats with an unresolved dispute or safety report stay in Active.' : 'You can archive a chat once the job is completed or cancelled.');
+    const now = this.nowIso();
+    const st = this.db.conversationStates.find((x) => x.userId === uid && x.conversationId === c.id);
+    if (st) st.archivedAt = now;
+    else this.db.conversationStates.push({ userId: uid, conversationId: c.id, archivedAt: now, restoredAt: null });
+    this.changed();
+  }
+
+  restoreConversation(uid: ID, convId: ID) {
+    const c = this.convAccess(uid, convId);
+    const now = this.nowIso();
+    const st = this.db.conversationStates.find((x) => x.userId === uid && x.conversationId === c.id);
+    if (st) st.restoredAt = now;
+    else this.db.conversationStates.push({ userId: uid, conversationId: c.id, archivedAt: null, restoredAt: now });
+    this.changed();
   }
 
   listConversations(uid: ID): Conversation[] {
@@ -1424,6 +1506,9 @@ export class LocalEngine {
         scheduledAt: s.scheduledAt,
         deadline: s.deadline,
         durationMinutes: s.durationMinutes,
+        endAt: null,
+        dailyMinutes: null,
+        scheduleNotes: null,
         priceCents: s.priceCents,
         pricing: s.pricing,
         status: 'open',
@@ -1605,6 +1690,7 @@ export class LocalEngine {
     }
     this.db.messages = this.db.messages.filter((m) => !convIds.has(m.conversationId));
     this.db.conversations = this.db.conversations.filter((c) => !convIds.has(c.id));
+    this.db.conversationStates = this.db.conversationStates.filter((x) => !convIds.has(x.conversationId));
     this.db.reviews = this.db.reviews.filter((r) => !r.bookingId || !demoBookingIds.has(r.bookingId));
     this.db.disputes = this.db.disputes.filter((d) => !demoBookingIds.has(d.bookingId));
     this.db.payouts = this.db.payouts.filter((p) => !demoBookingIds.has(p.bookingId));

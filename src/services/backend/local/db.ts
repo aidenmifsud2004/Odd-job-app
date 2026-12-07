@@ -49,6 +49,12 @@ export interface JobRow {
   scheduledAt: string | null;
   deadline: string | null;
   durationMinutes: number | null;
+  /** Multi-day jobs: the last day (same time of day as scheduledAt). Null for single-day jobs. */
+  endAt: string | null;
+  /** Multi-day jobs: working minutes per day. */
+  dailyMinutes: number | null;
+  /** Optional scheduling requirements, e.g. "Mornings only". */
+  scheduleNotes: string | null;
   priceCents: number | null;
   pricing: PricingType | null;
   status: JobStatus;
@@ -114,6 +120,16 @@ export interface ConversationRow {
   lastMessageAt: string | null;
 }
 
+/** Per-person chat list state. Archiving never deletes messages and only affects the person who archived. */
+export interface ConversationStateRow {
+  userId: ID;
+  conversationId: ID;
+  /** Set when the person archives the chat by hand. */
+  archivedAt: string | null;
+  /** Set when the person restores a chat, so it is not archived automatically again. */
+  restoredAt: string | null;
+}
+
 export interface ReviewRow {
   id: ID;
   bookingId: ID | null; // null = seeded historical review for demo profiles
@@ -173,6 +189,7 @@ export interface LocalDB {
   bookings: BookingRow[];
   payouts: Payout[];
   conversations: ConversationRow[];
+  conversationStates: ConversationStateRow[];
   messages: Message[];
   reviews: ReviewRow[];
   notifications: NotificationRow[];
@@ -183,4 +200,29 @@ export interface LocalDB {
   session: { userId: ID; email: string } | null;
 }
 
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
+
+/**
+ * Upgrades data saved by an older version of the app without losing anything.
+ * Beta 1 wiped demo-mode data whenever the storage format changed; from Beta 2.0
+ * every new field gets a safe default instead. Returns null only if the data is
+ * unreadable (or from a newer app version), in which case the caller starts fresh.
+ */
+export function migrateDB(raw: unknown): LocalDB | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const db = raw as LocalDB & Record<string, unknown>;
+  if (typeof db.version !== 'number' || db.version < 1 || db.version > DB_VERSION) return null;
+  if (!Array.isArray(db.users) || !Array.isArray(db.profiles) || !Array.isArray(db.jobs)) return null;
+  const arrays = [
+    'qualifications', 'portfolio', 'categories', 'applications', 'offers', 'payments', 'bookings', 'payouts',
+    'conversations', 'conversationStates', 'messages', 'reviews', 'notifications', 'disputes', 'reports', 'blocks', 'audit',
+  ] as const;
+  for (const k of arrays) if (!Array.isArray(db[k])) (db as Record<string, unknown>)[k] = [];
+  for (const j of db.jobs) {
+    if (j.endAt === undefined) j.endAt = null;
+    if (j.dailyMinutes === undefined) j.dailyMinutes = null;
+    if (j.scheduleNotes === undefined) j.scheduleNotes = null;
+  }
+  db.version = DB_VERSION;
+  return db;
+}

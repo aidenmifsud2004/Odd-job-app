@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { PersonRow } from '../../components/PersonRow';
 import { Badge, Button, Card, ErrorState, Header, InfoRow, KeyValue, Loading, Notice, Screen, Section, Stars, Text, useFeedback } from '../../components/ui';
-import { countdown, dateTime, duration, euro } from '../../domain/format';
+import { countdown, dateTime, euro } from '../../domain/format';
 import { scheduleText } from '../../domain/schedule';
+import { jobDurationLong } from '../../domain/duration';
 import { BOOKING_STATUS_LABEL } from '../../domain/status';
 import { useNow } from '../../hooks/useNow';
 import { backend } from '../../services/backend';
@@ -98,7 +99,8 @@ export default function BookingScreen() {
 
       <Card style={{ marginTop: spacing.lg, paddingVertical: spacing.xs }}>
         <InfoRow icon="calendar-outline" label="When" value={scheduleText(b.job)} />
-        <InfoRow icon="time-outline" label="Estimated duration" value={duration(b.job.durationMinutes)} />
+        <InfoRow icon="time-outline" label="Estimated duration" value={jobDurationLong(b.job)} />
+        {b.job.scheduleNotes ? <InfoRow icon="list-outline" label="Scheduling requirements" value={b.job.scheduleNotes} /> : null}
         {b.job.mode === 'remote' ? (
           <InfoRow icon="laptop-outline" label="Where" value="Remote" last />
         ) : (

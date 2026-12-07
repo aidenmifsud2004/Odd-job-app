@@ -8,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AttachmentInput, Category, ID, JobDraftInput, PlatformSettings } from '../../../domain/types';
 import { AppError } from '../errors';
 import type { Backend, DemoAction, DemoJobSeed, JobEditPatch, ProfilePatch, Session } from '../types';
-import { DB_VERSION, type LocalDB } from './db';
+import { migrateDB, type LocalDB } from './db';
 import { LocalEngine, emptyDB } from './engine';
 
 const KEY = 'oddjob.localdb.v1';
@@ -28,8 +28,8 @@ export class LocalBackend implements Backend {
         let db: LocalDB;
         try {
           const raw = await AsyncStorage.getItem(KEY);
-          db = raw ? (JSON.parse(raw) as LocalDB) : emptyDB();
-          if (db.version !== DB_VERSION) db = emptyDB();
+          // Upgrade older saved data in place; never wipe it because the format changed.
+          db = (raw ? migrateDB(JSON.parse(raw)) : null) ?? emptyDB();
         } catch {
           db = emptyDB();
         }
@@ -185,6 +185,8 @@ export class LocalBackend implements Backend {
     );
   }
   markConversationRead(id: ID) { return this.run((e, u) => e.markConversationRead(u, id)); }
+  archiveConversation(id: ID) { return this.run((e, u) => e.archiveConversation(u, id)); }
+  restoreConversation(id: ID) { return this.run((e, u) => e.restoreConversation(u, id)); }
 
   // Notifications
   listNotifications() { return this.run((e, u) => e.listNotifications(u)); }

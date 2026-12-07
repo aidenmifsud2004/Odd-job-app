@@ -172,7 +172,14 @@ export interface JobSummary {
   description: string;
   priceCents: number;
   pricing: PricingType;
+  /** Total estimated working time for the whole job (all days, for multi-day jobs). */
   durationMinutes: number;
+  /** Multi-day jobs: the last working day (same time of day as scheduledAt). Null for single-day jobs. */
+  endAt: ISODate | null;
+  /** Multi-day jobs: working minutes per day. */
+  dailyMinutes: number | null;
+  /** Optional scheduling requirements, e.g. "Mornings only, 08:00–12:00". */
+  scheduleNotes: string | null;
   mode: JobMode;
   locality: string | null;
   scheduleType: ScheduleType;
@@ -353,6 +360,13 @@ export interface Conversation {
   lastMessageAt: ISODate | null;
   unreadCount: number;
   locked: boolean;
+  bookingStatus: BookingStatus;
+  /** Archived for this person only (manually, or automatically 7 days after completion). */
+  archived: boolean;
+  /** Completed or cancelled bookings with nothing unresolved can be archived by hand. */
+  canArchive: boolean;
+  /** An open dispute (or, from Beta 2.0, an open safety report) keeps the chat in Active. */
+  hasOpenIssue: boolean;
 }
 
 export interface Message {
@@ -392,6 +406,9 @@ export interface JobDraftInput {
   scheduledAt: ISODate | null;
   deadline: ISODate | null;
   durationMinutes: number | null;
+  endAt: ISODate | null;
+  dailyMinutes: number | null;
+  scheduleNotes: string | null;
   priceCents: number | null;
   pricing: PricingType | null;
   step: number;

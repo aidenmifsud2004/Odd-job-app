@@ -86,13 +86,13 @@ export function BetaPill({ onPress }: { onPress?: () => void }) {
   );
 }
 
-export function SegmentedControl<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+export function SegmentedControl<T extends string>({ options, value, onChange, testID }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; testID?: string }) {
   return (
     <View style={styles.segment} accessibilityRole="tablist">
       {options.map((o) => {
         const active = o.value === value;
         return (
-          <Pressable key={o.value} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => onChange(o.value)} style={[styles.segItem, active && styles.segActive]}>
+          <Pressable key={o.value} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => onChange(o.value)} style={[styles.segItem, active && styles.segActive]} testID={testID ? `${testID}-${o.value}` : undefined}>
             <Text style={[styles.segText, active && { color: colors.text }]}>{o.label}</Text>
           </Pressable>
         );

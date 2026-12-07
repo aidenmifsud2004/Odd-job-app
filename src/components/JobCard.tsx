@@ -1,7 +1,8 @@
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { categoryName } from '../domain/categories';
-import { duration, euro } from '../domain/format';
+import { euro } from '../domain/format';
+import { jobDurationText } from '../domain/duration';
 import { jobCoverUri } from '../domain/jobImages';
 import type { Category, JobSummary } from '../domain/types';
 import { appearance, colors, fs, radius, spacing } from '../theme/tokens';
@@ -24,7 +25,8 @@ export const JobCard = memo(function JobCard({ job, categories, onPress, footer,
     job.title,
     `${euro(job.priceCents)} ${job.pricing === 'fixed' ? 'fixed price' : 'negotiable'}`,
     job.mode === 'remote' ? 'remote job' : `in person in ${where}`,
-    duration(job.durationMinutes),
+    jobDurationText(job),
+    job.endAt ? 'multi-day job, one total payment' : null,
     categoryName(categories, job.categoryId),
     job.scheduleType === 'asap' ? 'needed as soon as possible' : null,
     job.isDemo ? 'demo listing' : null,
@@ -34,7 +36,7 @@ export const JobCard = memo(function JobCard({ job, categories, onPress, footer,
   const price = (
     <View style={STACKED ? styles.priceRow : styles.priceCol}>
       <Text style={styles.price}>{euro(job.priceCents, { compact: true })}</Text>
-      <Text style={[styles.pricing, job.pricing === 'negotiable' && { color: colors.primaryDark }]}>{job.pricing === 'fixed' ? 'Fixed' : 'Negotiable'}</Text>
+      <Text style={[styles.pricing, job.pricing === 'negotiable' && { color: colors.primaryDark }]}>{job.endAt ? (job.pricing === 'fixed' ? 'Total · fixed' : 'Total · negotiable') : job.pricing === 'fixed' ? 'Fixed' : 'Negotiable'}</Text>
     </View>
   );
   return (
@@ -52,8 +54,8 @@ export const JobCard = memo(function JobCard({ job, categories, onPress, footer,
             </Text>
           </View>
           <View style={styles.meta}>
-            <Icon name="time-outline" size={fs(15)} color={colors.textSecondary} />
-            <Text variant="caption">{duration(job.durationMinutes)}</Text>
+            <Icon name={job.endAt ? 'calendar-number-outline' : 'time-outline'} size={fs(15)} color={colors.textSecondary} />
+            <Text variant="caption">{jobDurationText(job)}</Text>
             {job.scheduleType === 'asap' ? (
               <View style={styles.asap}>
                 <Icon name="flash-outline" size={fs(12)} color={colors.warning} />
